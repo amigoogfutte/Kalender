@@ -102,6 +102,9 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
 .detalje a{color:var(--accent)}
 .login{background:var(--card);border-radius:16px;padding:20px;text-align:center;margin-top:20px}
 .login button{margin-top:12px;border:0;background:var(--accent);color:#fff;border-radius:12px;padding:12px 20px;font-weight:600;cursor:pointer}
+.delknap{display:inline-flex;align-items:center;justify-content:center;flex:1;min-width:130px;border:0;background:var(--card);border-radius:12px;padding:12px;font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink)}
+.delurl{font-size:12px;color:var(--muted);word-break:break-all;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:15px;z-index:50}
 .version{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
 </style>
 </head>
@@ -324,6 +327,15 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
       kontakt("Vis kalenderens navn","visKalNavn"),
       kontakt("Lyst tema","lys",anvendTema),
       kontakt("Hold skærmen tændt","vaagen",vaagen),
+      el("h3",null,"Del appen"),
+      el("div",{class:"hjaelp"},"Send et link til Kalender. Den, der får det, skal have et login til din Home Assistant for at bruge appen. Hver telefon vælger selv, hvilke kalendere den viser."),
+      el("div",{class:"raekke",style:"margin-top:10px"},
+        el("a",{class:"delknap",href:"sms:?&body="+encodeURIComponent(DEL.tekst)},"💬 SMS"),
+        el("a",{class:"delknap",href:"mailto:?subject="+encodeURIComponent(DEL.emne)+"&body="+encodeURIComponent(DEL.tekst)},"✉️ Mail")),
+      el("div",{class:"raekke",style:"margin-top:8px"},
+        navigator.share? el("button",{class:"delknap",onclick:()=>navigator.share({title:DEL.emne,text:DEL.tekst}).catch(()=>{})},"Del på anden måde…") : null,
+        el("button",{class:"delknap",onclick:kopierLink},"Kopiér link")),
+      el("div",{class:"delurl",id:"delUrl"},DEL.url),
       el("h3",null,"Sådan får du den i fuld skærm"),
       el("div",{class:"hjaelp"}, el("ol",null,
         el("li",null,"Åbn adressen …/kalender-start i Safari på iPhonen."),
@@ -332,6 +344,20 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
         "Listen opdateres af sig selv hvert 5. minut og når du åbner appen. Tryk ↻ for at opdatere med det samme."),
       el("div",{class:"version"},"Kalender v"+VERSION));
     const ark=document.querySelector(".ark"); if(ark) ark.scrollTop=scroll;
+  }
+  // ---- Del appen (SMS / mail / delemenu / kopiér) – som i JCF timeregistrering ----
+  const DEL=(function(){
+    const EKSTERN="https://zdpd1tjumqvehlvyd51sfskcwkhbz9gx.ui.nabu.casa/kalender-app/index.html";
+    const h=location.hostname;
+    const lokal=/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)||h.endsWith(".local")||location.protocol!=="https:";
+    const url=lokal? EKSTERN : location.origin+"/kalender-app/index.html";
+    return {url, emne:"Kalender", tekst:"Her er Kalender: "+url+"\n\nÅbn linket i Safari og log ind med dit Home Assistant-login. Tryk derefter Del og Føj til hjemmeskærm, så ligger kalenderen som et ikon og fylder hele skærmen."};
+  })();
+  let toastTimer=null;
+  function toast(t){ document.querySelectorAll(".toast").forEach(x=>x.remove()); const e=el("div",{class:"toast"},t); document.body.appendChild(e); clearTimeout(toastTimer); toastTimer=setTimeout(()=>e.remove(),2200); }
+  async function kopierLink(){
+    try{ await navigator.clipboard.writeText(DEL.url); toast("Link kopieret"); }
+    catch(e){ const n=$("delUrl"); if(!n) return; const r=document.createRange(); r.selectNodeContents(n); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("Markeret – tryk Kopiér"); }
   }
   function anvendTema(){ document.body.classList.toggle("lys",!!ind.lys); document.querySelector('meta[name="theme-color"]').content= ind.lys? "#F3F5F8" : "#0F1B2A"; }
   let lås=null;
