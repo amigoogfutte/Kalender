@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kalender",
+        "description": "Viser alle kalendere fra Home Assistant som en dagsliste i fuld skærm. Appen findes i sidemenuen under Kalender og kan lægges på iPhonens hjemmeskærm."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Kalender er allerede sat op."
+    }
+  }
+}
