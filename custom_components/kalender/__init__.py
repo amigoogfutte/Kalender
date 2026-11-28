@@ -78,6 +78,74 @@ class Store:
         os.replace(tmp, f)
 
 
+# ---- Aftaler fra JCF Timer (timeregistrering) ----
+TIMER_ID = "calendar.jcf_timer_aftaler"
+TIMER_NAVN = "Aftaler (JCF Timer)"
+
+
+def _minutter(t) -> int | None:
+    m = re.match(r"^(\d{1,2}):(\d{2})", t or "") if isinstance(t, str) else None
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def _timer_aftaler(rod: Path, uid: str, start: datetime, slut: datetime) -> list[dict]:
+    """Læs (kun læse) brugerens aftaler fra JCF Timer – samme regler som Timers kalenderabonnement."""
+    if not _USER_RE.match(uid):
+        return []
+    f = rod / f"{uid}.json"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    tz = dt_util.get_default_time_zone()
+    ud: list[dict] = []
+    for r in data.values():
+        if not isinstance(r, dict) or r.get("deleted") or r.get("kind") != "sag":
+            continue
+        a = r.get("aftale")
+        if not isinstance(a, dict) or not a.get("dato"):
+            continue
+        try:
+            dag = datetime.strptime(a["dato"], "%Y-%m-%d").replace(tzinfo=tz)
+        except (ValueError, TypeError):
+            continue
+        t0 = _minutter(a.get("tid"))
+        t0 = 7 * 60 if t0 is None else t0
+        t1 = _minutter(a.get("slut"))
+        varighed = t1 - t0 if t1 is not None and t1 > t0 else 60
+        s0 = dag + timedelta(minutes=t0)
+        s1 = s0 + timedelta(minutes=varighed)
+        if s1 <= start or s0 >= slut:
+            continue
+        titel = ((str(r.get("bf")) + " ") if r.get("bf") else "") + "Sag " + str(r.get("nr", "")) + " – " + str(r.get("adresse", ""))
+        besk = "\n".join(str(x) for x in (r.get("overskrift"), r.get("besk")) if x)
+        ud.append({"summary": titel.strip(), "start": s0.isoformat(), "end": s1.isoformat(),
+                   "location": str(r.get("adresse") or ""), "description": besk})
+    return ud
+
+
+class EkstraView(HomeAssistantView):
+    """Kalendere der ikke er Home Assistant-kalendere – lige nu aftalerne fra JCF Timer."""
+
+    url = "/api/kalender/ekstra"
+    name = "api:kalender:ekstra"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant, timer_rod: Path) -> None:
+        self.hass, self.timer_rod = hass, timer_rod
+
+    async def get(self, request: web.Request) -> web.Response:
+        if not self.timer_rod.is_dir():
+            return self.json({"kalendere": [], "aftaler": {}})
+        nu = dt_util.now()
+        start = dt_util.parse_datetime(request.query.get("start", "")) or dt_util.start_of_local_day(nu)
+        slut = dt_util.parse_datetime(request.query.get("end", "")) or start + timedelta(days=30)
+        liste = await self.hass.async_add_executor_job(_timer_aftaler, self.timer_rod, request["hass_user"].id, start, slut)
+        return self.json({"kalendere": [{"entity_id": TIMER_ID, "name": TIMER_NAVN}], "aftaler": {TIMER_ID: liste}})
+
+
 class IndstillingerView(HomeAssistantView):
     """Brugerens valg af kalendere og farver."""
 
@@ -148,23 +216,31 @@ class WidgetView(HomeAssistantView):
         farver = ind.get("farve", {})
         alle = sorted(self.hass.states.async_entity_ids("calendar"))
         valgte = [e for e in alle if til.get(e, True)]
+        timer_rod = Path(self.hass.config.path("timeregistrering"))
         nu = dt_util.now()
         start = dt_util.start_of_local_day(nu)
         slut = start + timedelta(days=dage)
         aftaler: dict[str, dict] = {}
         fejl: list[str] = []
-        for ent in valgte:
-            try:
-                svar = await self.hass.services.async_call(
-                    "calendar", "get_events",
-                    {"entity_id": ent, "start_date_time": start, "end_date_time": slut},
-                    blocking=True, return_response=True,
-                )
-            except Exception:  # noqa: BLE001 – en kalender der ikke svarer må ikke vælte resten
-                fejl.append(ent)
-                continue
-            st = self.hass.states.get(ent)
-            navn = (st.attributes.get("friendly_name") if st else None) or ent
+        ekstra: dict[str, list] = {}
+        if til.get(TIMER_ID, True) and timer_rod.is_dir():
+            ekstra[TIMER_ID] = await self.hass.async_add_executor_job(_timer_aftaler, timer_rod, uid, start, slut)
+        for ent in valgte + list(ekstra):
+            if ent in ekstra:
+                svar = {ent: {"events": ekstra[ent]}}
+                navn = TIMER_NAVN
+            else:
+                try:
+                    svar = await self.hass.services.async_call(
+                        "calendar", "get_events",
+                        {"entity_id": ent, "start_date_time": start, "end_date_time": slut},
+                        blocking=True, return_response=True,
+                    )
+                except Exception:  # noqa: BLE001 – en kalender der ikke svarer må ikke vælte resten
+                    fejl.append(ent)
+                    continue
+                st = self.hass.states.get(ent)
+                navn = (st.attributes.get("friendly_name") if st else None) or ent
             for a in (svar or {}).get(ent, {}).get("events", []):
                 s = _tid(a.get("start"))
                 e = _tid(a.get("end"))
@@ -213,7 +289,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not data.get("http_registered"):
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
-        for view in (IndstillingerView(hass, store), WidgetView(hass, store), AppRedirectView()):
+        timer_rod = Path(hass.config.path("timeregistrering"))
+        for view in (IndstillingerView(hass, store), WidgetView(hass, store), EkstraView(hass, timer_rod), AppRedirectView()):
             hass.http.register_view(view)
         data["http_registered"] = True
 

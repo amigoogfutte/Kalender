@@ -5,6 +5,7 @@ Alle kalendere fra Home Assistant samlet i én dagsliste – i fuld skærm på i
 ## Funktioner
 - Dagsliste for de næste 7, 14, 30 eller 60 dage (I dag, I morgen, …)
 - Hver kalender kan slås til og fra og have sin egen farve (⚙️)
+- Aftaler fra JCF Timer kommer også med (som kalenderen »Aftaler (JCF Timer)«)
 - Samme aftale i flere kalendere vises kun én gang (med flere farver)
 - Aftaler der er i gang lige nu markeres, overståede tones ned
 - Tryk på en aftale for tid, sted (åbner Kort) og noter

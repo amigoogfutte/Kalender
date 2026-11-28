@@ -134,7 +134,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.2.4";
+  const VERSION = "0.3.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -489,6 +489,16 @@ body.indlejret .daghoved{position:static;padding-top:6px}
           for(const a of (Array.isArray(liste)?liste:[])) nye.push({cal:k.entity_id, summary:a.summary, start:a.start, end:a.end, location:a.location, description:a.description});
         }catch(e){ if(e.login) throw e; fejl[k.entity_id]="svarer ikke"; }
       }));
+      // Kalendere uden for Home Assistants kalendere: aftalerne fra JCF Timer.
+      try{
+        const rr=await api("/api/kalender/ekstra?start="+encodeURIComponent(fra)+"&end="+encodeURIComponent(til));
+        if(rr.ok){
+          const ek=await rr.json();
+          for(const k of (ek.kalendere||[])) if(!kalendere.some(x=>x.entity_id===k.entity_id)) kalendere.push(k);
+          for(const id in (ek.aftaler||{})) for(const a of ek.aftaler[id]) nye.push({cal:id, summary:a.summary, start:a.start, end:a.end, location:a.location, description:a.description});
+          ls.set("kal_liste",kalendere); sikrFarver();
+        }
+      }catch(e){ if(e.login) throw e; }
       // Behold gamle aftaler fra kalendere der fejlede denne gang.
       for(const a of aftaler) if(fejl[a.cal]) nye.push(a);
       aftaler=nye; fejlKal=fejl; hentet=Date.now();
