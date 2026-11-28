@@ -4,7 +4,7 @@
 
 // Kalender – widget til hjemmeskærmen (fra Kalender-appen i Home Assistant).
 // Viser de kalendere og farver, du har valgt i appens ⚙️.
-// Tryk på widgetten åbner hele kalenderen. ✕ sender dig til hjemmeskærmen via genvejen "Til hjemmeskærm".
+// Tryk på widgetten åbner hele kalenderen. Scriptables ✕ sender dig til hjemmeskærmen via genvejen "Til hjemmeskærm".
 // Parameter på widgetten: tom = side 1 (med dato), 2 = fortsætter listen (til at fylde hele siden).
 
 const STANDARD_URL = "__HA_URL__";
@@ -258,6 +258,8 @@ async function main() {
   };
   await wv.loadURL(cfg.url + "/kalender-app/index.html?indlejret=1#token=" + encodeURIComponent(cfg.token));
   await wv.present(true);
+  // Scriptables eget ✕ er trykket: gå til hjemmeskærmen via genvejen.
+  Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent(GENVEJ));
   Script.complete();
 }
 
