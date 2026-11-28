@@ -117,7 +117,8 @@ function byg(data, fejl) {
 
   const nu = new Date();
   // Antal linjer der kan være: side 1 har dato øverst.
-  const pr = { small: [5, 8], medium: [4, 7], large: [12, 16], extraLarge: [12, 16] }[fam] || [12, 16];
+  // De høje widgets (fx den der fylder en hel side) har plads til langt flere linjer end en almindelig stor.
+  const pr = { small: [5, 8], medium: [4, 7], large: [12, 16] }[fam] || [25, 28];
   if (side === 1) {
     const top = w.addStack();
     top.centerAlignContent();
@@ -184,7 +185,7 @@ function byg(data, fejl) {
         del.backgroundColor = new Color(f);
       }
       const ts = r.addStack();
-      ts.size = new Size(fam === "small" ? 34 : 64, 0);
+      ts.size = new Size(fam === "small" ? 34 : 74, 0);
       const tid = ts.addText(l.heldag && fam === "small" ? "Hel" : l.tid);
       tid.font = l.heldag ? Font.mediumSystemFont(11) : Font.semiboldMonospacedSystemFont(12);
       tid.textColor = new Color(l.igang ? c.nu : (l.heldag ? c.muted : c.ink));
@@ -202,8 +203,8 @@ function byg(data, fejl) {
   w.addSpacer();
   const bund = w.addStack();
   bund.addSpacer();
-  const fejlTekst = fejl ? "⚠︎ " + fejl + " · " : ((data.fejl || []).length ? "⚠︎ " : "");
-  const b = bund.addText(fejlTekst + "kl. " + hhmm(new Date(data.hentet || Date.now())));
+  const fejlTekst = fejl ? "⚠︎ " + fejl + " · " : "";
+  const b = bund.addText(fejlTekst + "kl. " + hhmm(new Date(data.hentet || Date.now())) + " · " + fam);
   b.font = Font.systemFont(9);
   b.textColor = new Color(c.muted);
   return w;
