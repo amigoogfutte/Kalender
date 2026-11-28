@@ -4,7 +4,7 @@
 
 // Kalender – widget til hjemmeskærmen (fra Kalender-appen i Home Assistant).
 // Viser de kalendere og farver, du har valgt i appens ⚙️.
-// Tryk på widgetten for at åbne hele kalenderen. ✕ lukker den igen.
+// Tryk på widgetten åbner Google Kalender. Kør scriptet i Scriptable for at se hele kalenderen.
 // Parameter på widgetten: tom = side 1 (med dato), 2 = fortsætter listen (til at fylde hele siden).
 
 const STANDARD_URL = "__HA_URL__";
@@ -112,7 +112,8 @@ function byg(data, fejl) {
   g.locations = [0, 1];
   w.backgroundGradient = g;
   w.setPadding(14, 16, 10, 16);
-  w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
+  // Tryk på widgetten åbner Google Kalender-appen.
+  w.url = "googlecalendar://";
   w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
 
   const nu = new Date();
