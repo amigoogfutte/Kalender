@@ -18,3 +18,9 @@ Alle kalendere fra Home Assistant samlet i én dagsliste – i fuld skærm på i
 
 ## På iPhonen
 Åbn `https://<din-home-assistant>/kalender-start` i Safari → Del → **Føj til hjemmeskærm**.
+
+## Widget på hjemmeskærmen (Scriptable)
+Under ⚙️ → *Widget på hjemmeskærmen* står vejledningen, og der er en knap til at kopiere widget-scriptet.
+Widgetten viser de samme kalendere og farver som appen (valgene gemmes i Home Assistant pr. bruger).
+Tryk på widgetten åbner hele kalenderen i fuld skærm – ✕ i hjørnet lukker den igen.
+Sæt en ekstra stor widget med Parameter `2` ind under den første for at fylde hele siden.

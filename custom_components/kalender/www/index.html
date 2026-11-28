@@ -105,6 +105,10 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
 .delknap{display:inline-flex;align-items:center;justify-content:center;flex:1;min-width:130px;border:0;background:var(--card);border-radius:12px;padding:12px;font-weight:600;cursor:pointer;text-decoration:none;color:var(--ink)}
 .delurl{font-size:12px;color:var(--muted);word-break:break-all;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:15px;z-index:50}
+.lukx{position:fixed;top:calc(var(--top) + 10px);right:14px;z-index:15;width:44px;height:44px;border-radius:22px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:22px;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+body.lys .lukx{background:rgba(20,32,46,.75)}
+body.indlejret .knapper{margin-right:52px}
+body.indlejret .daghoved{padding-right:62px}
 .version{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
 </style>
 </head>
@@ -129,7 +133,7 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = "0.2.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -145,7 +149,31 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
   const PALET=["#5DA9F6","#F2B84B","#4CC38A","#F28B82","#B39DDB","#4DD0E1","#FF8A65","#AED581","#F48FB1","#90A4AE","#FFD54F","#7986CB","#A1887F","#E57373","#81C784","#64B5F6"];
   const DEF={ til:{}, farve:{}, dage:14, tommeDage:false, lys:false, vaagen:false, visKalNavn:true };
   let ind=Object.assign({}, DEF, ls.get("kal_ind",{}));
-  const gemInd=()=>ls.set("kal_ind",ind);
+  const INDLEJRET = new URLSearchParams(location.search).has("indlejret");
+  // Token fra Scriptable-widgetten (sendes i #-delen, så den aldrig rammer en server-log).
+  (function(){ const m=/[#&]token=([^&]+)/.exec(location.hash); if(m){ ls.set("kal_llat",decodeURIComponent(m[1])); history.replaceState(null,"",location.pathname+location.search); } })();
+  let gemTimer=null;
+  function gemInd(){ ind.opdateret=Date.now(); ls.set("kal_ind",ind); clearTimeout(gemTimer); gemTimer=setTimeout(sendInd,800); }
+  async function sendInd(){
+    if(!HA) return;
+    try{ await api("/api/kalender/indstillinger",false,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ind)}); }catch(e){}
+  }
+  async function hentInd(){
+    // Valgene ligger i Home Assistant, så widgetten og andre enheder viser det samme.
+    try{
+      const r=await api("/api/kalender/indstillinger"); if(!r.ok) return;
+      const srv=await r.json();
+      if(srv && srv.opdateret && srv.opdateret>(ind.opdateret||0)){ ind=Object.assign({},DEF,srv); ls.set("kal_ind",ind); anvendTema(); vaagen(); }
+      else if((ind.opdateret||0)>(srv&&srv.opdateret||0) || !srv || !srv.opdateret) sendInd();
+    }catch(e){ if(e.login) throw e; }
+  }
+  function sikrFarver(){
+    // Giv nye kalendere en fast farve og gem den, så widgetten bruger samme farve.
+    let ændret=false;
+    const brugt=new Set(Object.values(ind.farve));
+    kalendere.forEach((k,i)=>{ if(!ind.farve[k.entity_id]){ const f=PALET.find(x=>!brugt.has(x))||PALET[i%PALET.length]; ind.farve[k.entity_id]=f; brugt.add(f); ændret=true; } });
+    if(ændret) gemInd();
+  }
   let kalendere=ls.get("kal_liste",[]);       // [{entity_id,name}]
   let aftaler=ls.get("kal_aftaler",[]);        // rå aftaler med cal-felt
   let hentet=ls.get("kal_hentet",0);
@@ -327,6 +355,18 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
       kontakt("Vis kalenderens navn","visKalNavn"),
       kontakt("Lyst tema","lys",anvendTema),
       kontakt("Hold skærmen tændt","vaagen",vaagen),
+      el("h3",null,"Widget på hjemmeskærmen"),
+      el("div",{class:"hjaelp"}, el("ol",null,
+        el("li",null,"Hent den gratis app Scriptable i App Store."),
+        el("li",null,"I Home Assistant: tryk på dit navn nederst i menuen → Sikkerhed → Langtidsadgangstokens → Opret token. Kald den »Kalender widget« og kopiér den."),
+        el("li",null,"Tryk »Kopiér widget-script« herunder. Åbn Scriptable, tryk + og sæt scriptet ind. Kald det Kalender (tryk på titlen øverst)."),
+        el("li",null,"Tryk ▶︎ én gang og sæt tokenet ind, når den spørger."),
+        el("li",null,"Lav en tom side på hjemmeskærmen: hold fingeren på skærmen → Rediger → Tilføj widget → Scriptable → den store. Tryk på widgetten og vælg Script: Kalender."),
+        el("li",null,"Vil du fylde hele siden, så sæt en stor widget mere ind under den, med Script: Kalender og Parameter: 2. Den fortsætter listen.")),
+        "Tryk på widgetten for at åbne hele kalenderen. ✕ i hjørnet lukker den igen. Widgetten viser de kalendere og farver, du har valgt her."),
+      el("div",{class:"raekke",style:"margin-top:10px"},
+        el("button",{class:"delknap",onclick:kopierScript},"📋 Kopiér widget-script"),
+        el("a",{class:"delknap",href:"https://apps.apple.com/app/scriptable/id1405459188",target:"_blank",rel:"noopener"},"Hent Scriptable")),
       el("h3",null,"Del appen"),
       el("div",{class:"hjaelp"},"Send et link til Kalender. Den, der får det, skal have et login til din Home Assistant for at bruge appen. Hver telefon vælger selv, hvilke kalendere den viser."),
       el("div",{class:"raekke",style:"margin-top:10px"},
@@ -359,6 +399,13 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
     try{ await navigator.clipboard.writeText(DEL.url); toast("Link kopieret"); }
     catch(e){ const n=$("delUrl"); if(!n) return; const r=document.createRange(); r.selectNodeContents(n); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("Markeret – tryk Kopiér"); }
   }
+  async function kopierScript(){
+    if(!widgetScript){ try{ const r=await fetch("widget.js",{cache:"no-store"}); widgetScript=r.ok? await r.text() : ""; }catch(e){} }
+    if(!widgetScript){ toast("Kunne ikke hente scriptet"); return; }
+    const tekst=widgetScript.replace("__HA_URL__", DEL.url.replace(/\/kalender-app\/index\.html$/,""));
+    try{ await navigator.clipboard.writeText(tekst); toast("Widget-script kopieret"); }
+    catch(e){ toast("Kopiering blev afvist – prøv igen"); }
+  }
   function anvendTema(){ document.body.classList.toggle("lys",!!ind.lys); document.querySelector('meta[name="theme-color"]').content= ind.lys? "#F3F5F8" : "#0F1B2A"; }
   let lås=null;
   async function vaagen(){
@@ -386,6 +433,7 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
   }
   async function getToken(force){
     const pt=await parentToken(); if(pt) return pt;
+    const llat=ls.get("kal_llat",null); if(INDLEJRET && llat) return llat;
     let a=authGet();
     if(!a){ const h=ls.get("hassTokens",null); if(h&&h.refresh_token&&h.clientId) a={access_token:h.access_token,refresh_token:h.refresh_token,expires:h.expires||0,clientId:h.clientId,borrowed:true}; }
     if(!a) return null;
@@ -405,26 +453,29 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
     if(expected && q.get("state")!==expected) return;
     try{ authSet(await tokenRequest({grant_type:"authorization_code",code,client_id:CLIENT_ID})); }catch(e){}
   }
-  async function api(path,retried){
+  async function api(path,retried,opts){
     const t=await getToken(retried);
     if(!t){ const e=new Error("login"); e.login=true; throw e; }
-    const r=await fetchT(path,{headers:{Authorization:"Bearer "+t}});
-    if(r.status===401 && !retried) return api(path,true);
+    opts=opts||{};
+    const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}));
+    if(r.status===401 && !retried) return api(path,true,opts);
     if(r.status===401){ authSet(null); const e=new Error("login"); e.login=true; throw e; }
     return r;
   }
 
   // ================= HENT AFTALER =================
-  let henter=false, igen=false;
+  let henter=false, igen=false, indHentet=false;
   async function hent(){
     if(!HA) { status={type:"fejl",tekst:"Ikke forbundet til Home Assistant"}; tegnStatus(); tegnListe(); return; }
     if(henter){ igen=true; return; }
     henter=true; status={type:"henter",tekst:"Henter …"}; tegnStatus();
     try{
+      if(!indHentet){ await hentInd(); indHentet=true; }
       const r=await api("/api/calendars");
       if(!r.ok) throw new Error("Kunne ikke hente kalendere ("+r.status+")");
       kalendere=(await r.json()).filter(k=>k&&k.entity_id).map(k=>({entity_id:k.entity_id,name:k.name||k.entity_id}));
       ls.set("kal_liste",kalendere);
+      sikrFarver();
       const idag=startAfDag(new Date());
       const fra=plusDage(idag,-1).toISOString(), til=plusDage(idag,ind.dage+1).toISOString();
       const nye=[]; const fejl={};
@@ -444,7 +495,7 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
       const nFejl=Object.keys(fejl).filter(erTil).length;
       status={type:"ok",tekst:"Opdateret kl. "+hhmm(new Date())+(nFejl? " · "+nFejl+" kalender"+(nFejl>1?"e":"")+" svarede ikke" : "")};
     }catch(e){
-      if(e.login) status={type:"login",tekst:"Ikke logget ind – tryk for at logge ind"};
+      if(e.login) status={type:"login",tekst: INDLEJRET&&ls.get("kal_llat",null)? "Token virker ikke – lav et nyt i Home Assistant og kør Kalender i Scriptable" : "Ikke logget ind – tryk for at logge ind"};
       else status={type:hentet?"gammel":"fejl",tekst:(hentet? "Ingen forbindelse – viser listen fra kl. "+hhmm(new Date(hentet)) : "Kunne ikke hente kalendere")+" · tryk for at prøve igen"};
     }finally{
       henter=false; tegnStatus(); tegnListe();
@@ -454,7 +505,14 @@ h3{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted
   }
 
   // ================= START =================
+  if(INDLEJRET){
+    document.body.classList.add("indlejret");
+    // Scriptable fanger denne adresse og lukker kalenderen.
+    document.body.appendChild(el("button",{class:"lukx","aria-label":"Luk",onclick:()=>{ location.href="https://luk.kalender.invalid/"; }},"✕"));
+  }
   anvendTema(); tegnUr(); tegnStatus(); tegnListe();
+  let widgetScript="";
+  if(HA) fetch("widget.js",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{ widgetScript=t; }).catch(()=>{});
   $("opdater").addEventListener("click",()=>hent());
   $("indst").addEventListener("click",()=>{ åbenPalet=null; visIndstillinger(); });
   $("status").addEventListener("click",()=>{ status.type==="login"? startLogin() : hent(); });
