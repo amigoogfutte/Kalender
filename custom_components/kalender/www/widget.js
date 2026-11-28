@@ -4,12 +4,13 @@
 
 // Kalender – widget til hjemmeskærmen (fra Kalender-appen i Home Assistant).
 // Viser de kalendere og farver, du har valgt i appens ⚙️.
-// Tryk på widgetten åbner Google Kalender. Kør scriptet i Scriptable for at se hele kalenderen.
+// Tryk på widgetten åbner hele kalenderen. ✕ sender dig til hjemmeskærmen via genvejen "Til hjemmeskærm".
 // Parameter på widgetten: tom = side 1 (med dato), 2 = fortsætter listen (til at fylde hele siden).
 
 const STANDARD_URL = "__HA_URL__";
 const N_TOKEN = "kalender_ha_token";
 const N_URL = "kalender_ha_url";
+const GENVEJ = "Til hjemmeskærm"; // Genvej i Genveje-appen med handlingen "Gå til hjemmeskærm"
 const DAGE = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
 const MDR = ["jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."];
 const MDR_LANG = ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"];
@@ -112,8 +113,7 @@ function byg(data, fejl) {
   g.locations = [0, 1];
   w.backgroundGradient = g;
   w.setPadding(14, 16, 10, 16);
-  // Tryk på widgetten åbner Google Kalender-appen.
-  w.url = "googlecalendar://";
+  w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
   w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
 
   const nu = new Date();
@@ -250,7 +250,8 @@ async function main() {
   const wv = new WebView();
   wv.shouldAllowRequest = req => {
     if ((req.url || "").startsWith("https://luk.kalender.invalid")) {
-      Safari.open("scriptable:///run/" + encodeURIComponent(Script.name()) + "?luk=1");
+      // Scriptable kan ikke lukke sig selv – genvejen sender iPhonen til hjemmeskærmen.
+      Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent(GENVEJ));
       return false;
     }
     return true;

@@ -133,7 +133,7 @@ body.indlejret .daghoved{padding-right:62px}
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.2.2";
+  const VERSION = "0.2.3";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -363,7 +363,7 @@ body.indlejret .daghoved{padding-right:62px}
         el("li",null,"Tryk ▶︎ én gang og sæt tokenet ind, når den spørger."),
         el("li",null,"Lav en tom side på hjemmeskærmen: hold fingeren på skærmen → Rediger → Tilføj widget → Scriptable → den store. Tryk på widgetten og vælg Script: Kalender."),
         el("li",null,"Vil du fylde hele siden, så sæt en stor widget mere ind under den, med Script: Kalender og Parameter: 2. Den fortsætter listen.")),
-        "Tryk på widgetten for at åbne Google Kalender-appen. Widgetten viser de kalendere og farver, du har valgt her."),
+        "Tryk på widgetten for at åbne hele kalenderen. ✕ i hjørnet sender dig til hjemmeskærmen – det kræver en genvej i Genveje-appen, der hedder »Til hjemmeskærm« med handlingen »Gå til hjemmeskærm«. Widgetten viser de kalendere og farver, du har valgt her."),
       el("div",{class:"raekke",style:"margin-top:10px"},
         el("button",{class:"delknap",onclick:kopierScript},"📋 Kopiér widget-script"),
         el("a",{class:"delknap",href:"https://apps.apple.com/app/scriptable/id1405459188",target:"_blank",rel:"noopener"},"Hent Scriptable")),
