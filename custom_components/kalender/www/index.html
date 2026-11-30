@@ -149,7 +149,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.4.0";
+  const VERSION = "0.5.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -194,7 +194,9 @@ body.indlejret .daghoved{position:static;padding-top:6px}
   let aftaler=ls.get("kal_aftaler",[]);        // rå aftaler med cal-felt
   let hentet=ls.get("kal_hentet",0);
   let funk=ls.get("kal_funk",{});              // entity_id → 1 opret, 2 slet, 4 ret
-  let fejlKal={};                              // entity_id → fejltekst
+  let fejlKal={};
+  let visDage=0;                               // hvor langt listen er rullet ud (vokser uden ende)
+  const STEP=30;                              // entity_id → fejltekst
   let status={type:"henter",tekst:"Henter …"};
 
   const erTil = id => ind.til[id]!==false;   // nye kalendere er slået til
@@ -264,7 +266,8 @@ body.indlejret .daghoved{position:static;padding-top:6px}
     const nu=new Date(), idag=startAfDag(nu);
     const alle=samlAftaler();
     const dage=[];
-    for(let i=0;i<ind.dage;i++){
+    if(visDage<ind.dage) visDage=ind.dage;
+    for(let i=0;i<visDage;i++){
       const d0=plusDage(idag,i), d1=plusDage(idag,i+1);
       const liste=alle.filter(a=>{ const slut=a.end||new Date(a.start.getTime()+(a.heldag?86400000:1)); return a.start<d1 && slut>d0 && !(a.heldag===false && slut.getTime()===d0.getTime() && a.start<d0); })
         .sort((a,b)=> (b.heldag-a.heldag) || (a.start-b.start) || a.summary.localeCompare(b.summary,"da"));
@@ -309,8 +312,34 @@ body.indlejret .daghoved{position:static;padding-top:6px}
     if(kalendere.length && !kalendere.some(k=>erTil(k.entity_id)))
       box.appendChild(el("div",{class:"tom",style:"margin-top:8px"},"Alle kalendere er slået fra – tryk ⚙️ for at vælge."));
     else if(!alle.length && hentet)
-      box.appendChild(el("div",{class:"tom",style:"margin-top:8px"},"Ingen aftaler de næste "+ind.dage+" dage."));
+      box.appendChild(el("div",{class:"tom",style:"margin-top:8px"},"Ingen aftaler de næste "+visDage+" dage."));
+    // Uendelig liste: når bunden kommer i syne, hentes 30 dage mere.
+    const vistTil=plusDage(idag,visDage-1);
+    const mere = tommeItræk>=3 && !henter
+      ? el("button",{class:"delknap",style:"width:100%;margin-top:8px",onclick:()=>flereDage(true)},"Ingen aftaler til og med "+datoTekst(vistTil)+" "+vistTil.getFullYear()+" – vis 30 dage mere")
+      : el("div",{class:"tom",style:"margin-top:8px;text-align:center"}, "Henter flere dage …");
+    box.appendChild(mere);
+    if(obs) obs.disconnect();
+    if("IntersectionObserver" in window && !(tommeItræk>=3)){
+      obs=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)) setTimeout(()=>flereDage(false),50); },{rootMargin:"800px"});
+      obs.observe(mere);
+    }
     box.appendChild(el("div",{class:"version"},"Kalender v"+VERSION));
+  }
+  let obs=null;
+  // Henter selv videre, når bunden kommer i syne. Er der 90 dage i træk uden aftaler, stopper den og viser en knap i stedet,
+  // så den ikke henter løs i det uendelige ud i en tom fremtid.
+  let tommeItræk=0;
+  async function flereDage(fraKnap){
+    if(henter || !hentet || status.type==="login" || !HA) return;
+    if(!fraKnap && tommeItræk>=3) return;
+    if(fraKnap) tommeItræk=0;
+    const fra=plusDage(startAfDag(new Date()),visDage);
+    visDage+=STEP; await hent();
+    const til=plusDage(startAfDag(new Date()),visDage);
+    const nye=aftaler.some(a=>{ const t=parseTid(a.start); return t && t.t>=fra && t.t<til && erTil(a.cal); });
+    tommeItræk = nye? 0 : tommeItræk+1;
+    tegnListe();
   }
   function tegnStatus(){
     const s=$("status"); s.className="status"+(status.type==="fejl"||status.type==="login"?" fejl":"")+(status.type==="gammel"?" gammel":"");
@@ -459,8 +488,8 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       el("div",{class:"raekke",style:"margin-bottom:10px"}, el("button",{class:"chip",onclick:()=>sætAlle(true)},"Alle til"), el("button",{class:"chip",onclick:()=>sætAlle(false)},"Alle fra")),
       kalendere.length? kalListe : el("div",{class:"tom"},"Ingen kalendere hentet endnu."),
       el("div",{class:"hjaelp",style:"margin-top:6px"},"Tryk på den runde prik for at skifte farve."),
-      el("h3",null,"Vis antal dage"),
-      el("div",{class:"raekke"}, ...[7,14,30,60].map(n=>el("button",{class:"chip","aria-pressed":String(ind.dage===n),onclick:()=>{ ind.dage=n; gemInd(); hent(); visIndstillinger(); }},n+" dage"))),
+      el("h3",null,"Vis først (flere kommer, når du ruller ned)"),
+      el("div",{class:"raekke"}, ...[7,14,30,60].map(n=>el("button",{class:"chip","aria-pressed":String(ind.dage===n),onclick:()=>{ ind.dage=n; visDage=n; tommeItræk=0; gemInd(); hent(); visIndstillinger(); }},n+" dage"))),
       el("h3",null,"Visning"),
       kontakt("Vis dage uden aftaler","tommeDage"),
       kontakt("Vis kalenderens navn","visKalNavn"),
@@ -588,7 +617,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       ls.set("kal_liste",kalendere);
       sikrFarver();
       const idag=startAfDag(new Date());
-      const fra=plusDage(idag,-1).toISOString(), til=plusDage(idag,ind.dage+1).toISOString();
+      const fra=plusDage(idag,-1).toISOString(), til=plusDage(idag,Math.max(visDage,ind.dage)+1).toISOString();
       const nye=[]; const fejl={};
       // Alle kalendere hentes, også dem der er slået fra, så de kan slås til uden at vente.
       await Promise.all(kalendere.map(async k=>{
@@ -642,7 +671,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
     await handleLoginReturn();
     hent(); vaagen();
     window.addEventListener("online",()=>hent());
-    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ tegnUr(); if(Date.now()-hentet>60000) hent(); } vaagen(); });
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ tegnUr(); if(Date.now()-hentet>30*60000 && window.scrollY<200){ visDage=ind.dage; tommeItræk=0; } if(Date.now()-hentet>60000) hent(); } vaagen(); });
     setInterval(()=>{ if(!document.hidden) hent(); }, 5*60000);
   })();
 })();
