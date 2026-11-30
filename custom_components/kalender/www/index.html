@@ -110,6 +110,20 @@ body.lys .lukx{background:rgba(20,32,46,.75)}
 /* Inde i Scriptable: plads til Scriptables egne knapper øverst, ingen klæbende dag-overskrifter */
 body.indlejret .wrap{padding-top:105px}
 body.indlejret .daghoved{position:static;padding-top:6px}
+/* Formular: ny / ret aftale */
+.felt{display:block;margin-bottom:10px}
+.felt>span{display:block;font-size:13px;color:var(--muted);margin:0 2px 4px}
+.felt input,.felt select,.felt textarea{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 12px;font-size:16px;-webkit-appearance:none;appearance:none}
+.felt textarea{min-height:80px;resize:vertical;font:inherit;color:inherit}
+.tidrk{display:flex;gap:8px}
+.tidrk input[type=date]{flex:1.4}
+.tidrk input[type=time]{flex:1}
+.handl{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.handl button{flex:1;min-width:120px;border:0;border-radius:12px;padding:13px;font-weight:600;cursor:pointer;background:var(--card)}
+.handl .primaer{background:var(--accent);color:#fff}
+.handl .slet{color:var(--warn)}
+.handl button:disabled{opacity:.5}
+.fejltekst{color:var(--warn);font-size:14px;margin-top:8px}
 .version{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
 </style>
 </head>
@@ -122,6 +136,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       <div class="uge" id="uge"></div>
     </div>
     <div class="knapper">
+      <button class="ikon" id="ny" aria-label="Ny aftale" style="font-size:26px;font-weight:300">＋</button>
       <button class="ikon" id="opdater" aria-label="Opdater"><span>↻</span></button>
       <button class="ikon" id="indst" aria-label="Indstillinger">⚙️</button>
     </div>
@@ -134,7 +149,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.3.0";
+  const VERSION = "0.4.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -178,6 +193,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
   let kalendere=ls.get("kal_liste",[]);       // [{entity_id,name}]
   let aftaler=ls.get("kal_aftaler",[]);        // rå aftaler med cal-felt
   let hentet=ls.get("kal_hentet",0);
+  let funk=ls.get("kal_funk",{});              // entity_id → 1 opret, 2 slet, 4 ret
   let fejlKal={};                              // entity_id → fejltekst
   let status={type:"henter",tekst:"Henter …"};
 
@@ -232,8 +248,9 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       const s=parseTid(a.start), e=parseTid(a.end); if(!s) continue;
       const k=(a.summary||"").trim().toLowerCase()+"|"+s.t.getTime()+"|"+(e?e.t.getTime():"");
       const cur=map.get(k);
-      if(cur){ if(!cur.cals.includes(a.cal)) cur.cals.push(a.cal); if(!cur.location&&a.location) cur.location=a.location; if(!cur.description&&a.description) cur.description=a.description; continue; }
-      map.set(k,{summary:a.summary||"(uden titel)", location:a.location||"", description:a.description||"", start:s.t, end:e?e.t:null, heldag:s.heldag, cals:[a.cal]});
+      const kilde={cal:a.cal, uid:a.uid||null, recurrence_id:a.recurrence_id||null, rrule:a.rrule||null};
+      if(cur){ cur.kilder.push(kilde); if(!cur.cals.includes(a.cal)) cur.cals.push(a.cal); if(!cur.location&&a.location) cur.location=a.location; if(!cur.description&&a.description) cur.description=a.description; continue; }
+      map.set(k,{summary:a.summary||"(uden titel)", location:a.location||"", description:a.description||"", start:s.t, end:e?e.t:null, heldag:s.heldag, cals:[a.cal], kilder:[kilde]});
     }
     return [...map.values()];
   }
@@ -322,7 +339,100 @@ body.indlejret .daghoved{position:static;padding-top:6px}
     linjer.push(el("div",{class:"linje"}, el("span",{class:"ik"},"📅"), el("div",null, ...a.cals.map((c,i)=>el("span",null, i?", ":"", el("span",{style:"color:"+farveFor(c)},"● "), kalNavn(c))))));
     if(a.location) linjer.push(el("div",{class:"linje"}, el("span",{class:"ik"},"📍"), el("div",null, el("a",{href:"https://maps.apple.com/?q="+encodeURIComponent(a.location.replace(/\n/g,", ")),target:"_blank",rel:"noopener"},a.location))));
     if(a.description) linjer.push(el("div",{class:"linje"}, el("span",{class:"ik"},"📝"), el("div",null,a.description)));
-    visArk(a.summary, el("div",{class:"detalje"}, ...linjer));
+    const k=redigerbarKilde(a);
+    const knapper = k? el("div",{class:"handl"},
+      el("button",{class:"primaer",onclick:()=>visFormular(a,k)},"✏️ Rediger"),
+      (funk[k.cal]&2)? el("button",{class:"slet",onclick:()=>sletAftale(a,k)},"🗑 Slet") : null)
+      : (a.cals.includes("calendar.jcf_timer_aftaler")? el("div",{class:"hjaelp",style:"margin-top:12px"},"Aftaler fra JCF Timer rettes i Timer-appen.")
+      : el("div",{class:"hjaelp",style:"margin-top:12px"},"Denne kalender kan ikke rettes herfra."));
+    visArk(a.summary, el("div",{class:"detalje"}, ...linjer), knapper);
+  }
+
+  // ================= NY / RET / SLET =================
+  const kanOprette = id => (funk[id]&1)===1;
+  const kanRette = id => !!(funk[id]&4) || ((funk[id]&3)===3);
+  function redigerbarKilde(a){ return (a.kilder||[]).find(k=>k.uid && kanRette(k.cal)) || null; }
+  const datoInput = d => nøgle(d);
+  const tidInput = d => String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  function visFormular(a, kilde){
+    const ny=!a;
+    const skrivbare=kalendere.filter(k=>kanOprette(k.entity_id) || (kilde && k.entity_id===kilde.cal)).sort((x,y)=>x.name.localeCompare(y.name,"da"));
+    if(!skrivbare.length){ visArk("Ny aftale", el("div",{class:"hjaelp"},"Ingen af dine kalendere i Home Assistant kan få nye aftaler. Tilføj fx en »Lokal kalender« under Indstillinger → Enheder og tjenester, eller giv Google-kalenderen skriveadgang.")); return; }
+    let start, slut, heldag=false;
+    if(ny){ const n=new Date(); start=new Date(n.getFullYear(),n.getMonth(),n.getDate(),n.getHours()+1); slut=new Date(start.getTime()+3600000); }
+    else { start=a.start; heldag=a.heldag; slut=a.end|| (heldag? plusDage(a.start,1) : new Date(a.start.getTime()+3600000)); if(heldag) slut=plusDage(slut,-1); }
+    const forvalgt = kilde? kilde.cal : (skrivbare.some(k=>k.entity_id===ls.get("kal_nykal",""))? ls.get("kal_nykal","") : skrivbare[0].entity_id);
+    const f={};
+    f.titel=el("input",{type:"text",value:ny?"":a.summary,placeholder:"Hvad skal der ske?",enterkeyhint:"done"});
+    f.kal=el("select",null, ...skrivbare.map(k=>{ const o=el("option",{value:k.entity_id},k.name); if(k.entity_id===forvalgt) o.selected=true; return o; }));
+    f.heldag=el("input",{type:"checkbox",checked:heldag});
+    f.sd=el("input",{type:"date",value:datoInput(start)}); f.st=el("input",{type:"time",value:tidInput(start)});
+    f.ed=el("input",{type:"date",value:datoInput(slut)}); f.et=el("input",{type:"time",value:tidInput(slut)});
+    f.sted=el("input",{type:"text",value:ny?"":a.location,placeholder:"Valgfrit"});
+    f.besk=el("textarea",{placeholder:"Valgfrit"}); f.besk.value=ny?"":a.description;
+    const fejl=el("div",{class:"fejltekst"});
+    const visTid=()=>{ f.st.classList.toggle("hidden",f.heldag.checked); f.et.classList.toggle("hidden",f.heldag.checked); };
+    f.heldag.addEventListener("change",visTid);
+    // Flyttes starten, flytter slut med (samme længde).
+    let længde=slut-start;
+    const læs=(d,t)=> new Date(d+"T"+(f.heldag.checked?"00:00":(t||"00:00")));
+    f.sd.addEventListener("change",()=>{ const s=læs(f.sd.value,f.st.value); const e=new Date(s.getTime()+Math.max(0,længde)); f.ed.value=datoInput(e); if(!f.heldag.checked) f.et.value=tidInput(e); });
+    f.st.addEventListener("change",()=>{ const s=læs(f.sd.value,f.st.value); const e=new Date(s.getTime()+Math.max(0,længde)); f.ed.value=datoInput(e); f.et.value=tidInput(e); });
+    const opdLængde=()=>{ længde=læs(f.ed.value,f.et.value)-læs(f.sd.value,f.st.value); };
+    f.ed.addEventListener("change",opdLængde); f.et.addEventListener("change",opdLængde);
+    const gentagen = kilde && (kilde.rrule||kilde.recurrence_id);
+    async function gem(fremtidige){
+      fejl.textContent="";
+      const titel=f.titel.value.trim(); if(!titel){ fejl.textContent="Skriv en titel"; f.titel.focus(); return; }
+      if(!f.sd.value||!f.ed.value){ fejl.textContent="Vælg dato"; return; }
+      const hd=f.heldag.checked;
+      let s, e;
+      if(hd){ s=f.sd.value; const ee=plusDage(læs(f.ed.value),1); e=datoInput(ee); if(f.ed.value<f.sd.value){ fejl.textContent="Slutdato er før startdato"; return; } }
+      else { s=f.sd.value+"T"+(f.st.value||"00:00"); e=f.ed.value+"T"+(f.et.value||"00:00"); if(e<=s){ fejl.textContent="Slut skal være efter start"; return; } }
+      const body={handling:ny?"opret":"ret", kalender:f.kal.value, summary:titel, heldag:hd, start:s, end:e, location:f.sted.value, description:f.besk.value};
+      if(!ny){ body.gammel_kalender=kilde.cal; body.uid=kilde.uid; body.recurrence_id=kilde.recurrence_id; body.fremtidige=!!fremtidige; }
+      ls.set("kal_nykal",f.kal.value);
+      await send(body, ny? "Aftale oprettet" : "Aftale gemt", fejl);
+    }
+    const knapper = gentagen
+      ? [el("button",{class:"primaer",onclick:()=>gem(false)},"Gem kun denne"), el("button",{onclick:()=>gem(true)},"Gem denne og fremtidige")]
+      : [el("button",{class:"primaer",onclick:()=>gem(false)}, ny? "Opret" : "Gem")];
+    visArk(ny? "Ny aftale" : "Ret aftale",
+      el("label",{class:"felt"}, el("span",null,"Titel"), f.titel),
+      el("label",{class:"felt"}, el("span",null,"Kalender"), f.kal),
+      el("div",{class:"valg"}, el("span",null,"Hele dagen"), el("label",{class:"kontakt"}, f.heldag, el("span"))),
+      el("div",{class:"felt"}, el("span",null,"Start"), el("div",{class:"tidrk"}, f.sd, f.st)),
+      el("div",{class:"felt"}, el("span",null,"Slut"), el("div",{class:"tidrk"}, f.ed, f.et)),
+      el("label",{class:"felt"}, el("span",null,"Sted"), f.sted),
+      el("label",{class:"felt"}, el("span",null,"Noter"), f.besk),
+      fejl,
+      el("div",{class:"handl"}, ...knapper));
+    visTid();
+    if(ny) setTimeout(()=>f.titel.focus(),300);
+  }
+  async function send(body, okTekst, fejlBoks){
+    document.querySelectorAll(".handl button").forEach(b=>b.disabled=true);
+    try{
+      const r=await api("/api/kalender/aftale",false,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(!r.ok){ let m="Kunne ikke gemme ("+r.status+")"; try{ const j=await r.json(); if(j&&j.message) m=j.message; }catch(e){} throw new Error(m); }
+      luk(); toast(okTekst); hent();
+    }catch(e){
+      const m=e.login? "Ikke logget ind" : (e.name==="AbortError"? "Ingen forbindelse" : e.message);
+      if(fejlBoks) fejlBoks.textContent=m; else toast(m);
+      document.querySelectorAll(".handl button").forEach(b=>b.disabled=false);
+    }
+  }
+  function sletAftale(a,k){
+    const gentagen=k.rrule||k.recurrence_id;
+    const fejl=el("div",{class:"fejltekst"});
+    const slet=fremtidige=>send({handling:"slet",kalender:k.cal,uid:k.uid,recurrence_id:k.recurrence_id,fremtidige:!!fremtidige},"Aftale slettet",fejl);
+    visArk("Slet aftale?",
+      el("div",{class:"hjaelp"},"»"+a.summary+"« slettes fra "+kalNavn(k.cal)+"."+(a.kilder.length>1?" Den ligger også i andre kalendere – der bliver den liggende.":"")),
+      fejl,
+      el("div",{class:"handl"},
+        el("button",{class:"slet",onclick:()=>slet(false)}, gentagen? "Slet kun denne" : "Slet"),
+        gentagen? el("button",{class:"slet",onclick:()=>slet(true)},"Slet denne og fremtidige") : null,
+        el("button",{onclick:()=>visDetalje(a)},"Fortryd")));
   }
 
   // ================= INDSTILLINGER (ark) =================
@@ -486,9 +596,11 @@ body.indlejret .daghoved{position:static;padding-top:6px}
           const rr=await api("/api/calendars/"+encodeURIComponent(k.entity_id)+"?start="+encodeURIComponent(fra)+"&end="+encodeURIComponent(til));
           if(!rr.ok){ fejl[k.entity_id]= rr.status===400||rr.status===500? "utilgængelig lige nu" : "fejl "+rr.status; return; }
           const liste=await rr.json();
-          for(const a of (Array.isArray(liste)?liste:[])) nye.push({cal:k.entity_id, summary:a.summary, start:a.start, end:a.end, location:a.location, description:a.description});
+          for(const a of (Array.isArray(liste)?liste:[])) nye.push({cal:k.entity_id, summary:a.summary, start:a.start, end:a.end, location:a.location, description:a.description, uid:a.uid, recurrence_id:a.recurrence_id, rrule:a.rrule});
         }catch(e){ if(e.login) throw e; fejl[k.entity_id]="svarer ikke"; }
       }));
+      // Hvilke kalendere man kan skrive i (oprette / slette / rette).
+      try{ const rf=await api("/api/kalender/aftale"); if(rf.ok){ funk=await rf.json(); ls.set("kal_funk",funk); } }catch(e){ if(e.login) throw e; }
       // Kalendere uden for Home Assistants kalendere: aftalerne fra JCF Timer.
       try{
         const rr=await api("/api/kalender/ekstra?start="+encodeURIComponent(fra)+"&end="+encodeURIComponent(til));
@@ -522,6 +634,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
   let widgetScript="";
   if(HA) fetch("widget.js",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{ widgetScript=t; }).catch(()=>{});
   $("opdater").addEventListener("click",()=>hent());
+  $("ny").addEventListener("click",()=>{ if(HA) visFormular(null,null); });
   $("indst").addEventListener("click",()=>{ åbenPalet=null; visIndstillinger(); });
   $("status").addEventListener("click",()=>{ status.type==="login"? startLogin() : hent(); });
   if("serviceWorker" in navigator && HA) navigator.serviceWorker.register("sw.js").catch(()=>{});

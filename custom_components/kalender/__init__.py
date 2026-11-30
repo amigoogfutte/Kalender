@@ -269,6 +269,118 @@ class WidgetView(HomeAssistantView):
         return self.json({"nu": nu.isoformat(), "dage": dage, "aftaler": liste, "fejl": fejl, "lys": bool(ind.get("lys"))})
 
 
+# ---- Opret / ret / slet aftaler ----
+F_OPRET, F_SLET, F_RET = 1, 2, 4  # CalendarEntityFeature: CREATE_EVENT, DELETE_EVENT, UPDATE_EVENT
+
+
+def _kal_entity(hass: HomeAssistant, ent: str):
+    komp = hass.data.get("calendar")
+    return komp.get_entity(ent) if komp is not None and hasattr(komp, "get_entity") else None
+
+
+def _funktioner(hass: HomeAssistant, ent: str) -> int:
+    st = hass.states.get(ent)
+    try:
+        return int((st.attributes.get("supported_features") if st else 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _aftale_data(d: dict) -> dict:
+    """Formularens felter → det Home Assistants kalendere forventer (dtstart/dtend m.m.)."""
+    titel = str(d.get("summary") or "").strip()
+    if not titel or len(titel) > 500:
+        raise ValueError("Skriv en titel")
+    tz = dt_util.get_default_time_zone()
+    if d.get("heldag"):
+        s = date.fromisoformat(str(d.get("start", ""))[:10])
+        e = date.fromisoformat(str(d.get("end", ""))[:10])
+        if e <= s:
+            e = s + timedelta(days=1)
+    else:
+        s = datetime.fromisoformat(str(d.get("start", ""))[:16]).replace(tzinfo=tz)
+        e = datetime.fromisoformat(str(d.get("end", ""))[:16]).replace(tzinfo=tz)
+        if e <= s:
+            raise ValueError("Slut skal være efter start")
+    ud: dict = {"summary": titel, "dtstart": s, "dtend": e}
+    for k in ("description", "location"):
+        v = str(d.get(k) or "").strip()
+        if v:
+            ud[k] = v[:5000]
+    return ud
+
+
+class AftaleView(HomeAssistantView):
+    """Opret, ret og slet aftaler i de kalendere i Home Assistant der tillader det."""
+
+    url = "/api/kalender/aftale"
+    name = "api:kalender:aftale"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        """Hvad hver kalender kan: 1 = oprette, 2 = slette, 4 = rette."""
+        ud = {e: _funktioner(self.hass, e) for e in self.hass.states.async_entity_ids("calendar")}
+        ud[TIMER_ID] = 0  # Aftaler fra JCF Timer rettes i Timer-appen
+        return self.json(ud)
+
+    async def post(self, request: web.Request) -> web.Response:
+        try:
+            d = await request.json()
+        except ValueError:
+            return self.json_message("Ugyldig JSON", 400)
+        if not isinstance(d, dict):
+            return self.json_message("Ugyldig", 400)
+        handling = d.get("handling")
+        kal = str(d.get("kalender") or "")
+        gammel_kal = str(d.get("gammel_kalender") or kal)
+        for e in {kal, gammel_kal}:
+            if not _ENT_RE.match(e) or e == TIMER_ID:
+                return self.json_message("Ukendt kalender", 400)
+            user = request["hass_user"]
+            if not user.is_admin and not user.permissions.check_entity(e, "control"):
+                return self.json_message("Du må ikke ændre i den kalender", 403)
+        uid = d.get("uid") or None
+        rid = d.get("recurrence_id") or None
+        rng = "THISANDFUTURE" if d.get("fremtidige") else None
+        try:
+            if handling == "slet":
+                ent = _kal_entity(self.hass, kal)
+                if not ent or not uid or not _funktioner(self.hass, kal) & F_SLET:
+                    return self.json_message("Kalenderen kan ikke slette aftaler", 400)
+                await ent.async_delete_event(uid, recurrence_id=rid, recurrence_range=rng)
+                return self.json({"ok": True})
+            data = _aftale_data(d)
+            ny = _kal_entity(self.hass, kal)
+            if not ny:
+                return self.json_message("Kalenderen findes ikke", 400)
+            if handling == "opret":
+                if not _funktioner(self.hass, kal) & F_OPRET:
+                    return self.json_message("Kalenderen kan ikke få nye aftaler", 400)
+                await ny.async_create_event(**data)
+                return self.json({"ok": True})
+            if handling != "ret" or not uid:
+                return self.json_message("Ugyldig handling", 400)
+            gl = _kal_entity(self.hass, gammel_kal)
+            f_gl = _funktioner(self.hass, gammel_kal)
+            if gammel_kal == kal and f_gl & F_RET:
+                await ny.async_update_event(uid, data, recurrence_id=rid, recurrence_range=rng)
+            else:
+                # Flyt til anden kalender, eller kalender der ikke kan rette (fx Google): opret ny, slet gammel.
+                if not gl or not f_gl & F_SLET or not _funktioner(self.hass, kal) & F_OPRET:
+                    return self.json_message("Den kalender kan ikke rettes", 400)
+                await ny.async_create_event(**data)
+                await gl.async_delete_event(uid, recurrence_id=rid, recurrence_range=rng)
+            return self.json({"ok": True})
+        except ValueError as err:
+            return self.json_message(str(err) or "Ugyldige data", 400)
+        except Exception as err:  # noqa: BLE001 – vis fejlen fra kalenderen i appen
+            _LOGGER.warning("Kalender: kunne ikke gemme aftale i %s: %s", kal, err)
+            return self.json_message(str(err) or "Kalenderen afviste ændringen", 400)
+
+
 class AppRedirectView(HomeAssistantView):
     """Kort adresse: /kalender-start → appen."""
 
@@ -290,7 +402,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         timer_rod = Path(hass.config.path("timeregistrering"))
-        for view in (IndstillingerView(hass, store), WidgetView(hass, store), EkstraView(hass, timer_rod), AppRedirectView()):
+        for view in (IndstillingerView(hass, store), WidgetView(hass, store), EkstraView(hass, timer_rod), AftaleView(hass), AppRedirectView()):
             hass.http.register_view(view)
         data["http_registered"] = True
 
