@@ -149,7 +149,8 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.5.1";
+  const VERSION = "0.5.2";
+  const rensSted = t => (t||"").replace(/^\s*affald\s*dk\s*/i,"");
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -625,7 +626,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
           const rr=await api("/api/calendars/"+encodeURIComponent(k.entity_id)+"?start="+encodeURIComponent(fra)+"&end="+encodeURIComponent(til));
           if(!rr.ok){ fejl[k.entity_id]= rr.status===400||rr.status===500? "utilgængelig lige nu" : "fejl "+rr.status; return; }
           const liste=await rr.json();
-          for(const a of (Array.isArray(liste)?liste:[])) nye.push({cal:k.entity_id, summary:a.summary, start:a.start, end:a.end, location:a.location, description:a.description, uid:a.uid, recurrence_id:a.recurrence_id, rrule:a.rrule});
+          for(const a of (Array.isArray(liste)?liste:[])) nye.push({cal:k.entity_id, summary:a.summary, start:a.start, end:a.end, location:rensSted(a.location), description:a.description, uid:a.uid, recurrence_id:a.recurrence_id, rrule:a.rrule});
         }catch(e){ if(e.login) throw e; fejl[k.entity_id]="svarer ikke"; }
       }));
       // Hvilke kalendere man kan skrive i (oprette / slette / rette).
@@ -636,7 +637,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
         if(rr.ok){
           const ek=await rr.json();
           for(const k of (ek.kalendere||[])) if(!kalendere.some(x=>x.entity_id===k.entity_id)) kalendere.push(k);
-          for(const id in (ek.aftaler||{})) for(const a of ek.aftaler[id]) nye.push({cal:id, summary:a.summary, start:a.start, end:a.end, location:a.location, description:a.description});
+          for(const id in (ek.aftaler||{})) for(const a of ek.aftaler[id]) nye.push({cal:id, summary:a.summary, start:a.start, end:a.end, location:rensSted(a.location), description:a.description});
           ls.set("kal_liste",kalendere); sikrFarver();
         }
       }catch(e){ if(e.login) throw e; }

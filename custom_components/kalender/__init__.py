@@ -261,7 +261,7 @@ class WidgetView(HomeAssistantView):
                     "start": s[0].isoformat(),
                     "slut": e[0].isoformat() if e else None,
                     "heldag": s[1],
-                    "sted": (a.get("location") or "").split("\n")[0],
+                    "sted": re.sub(r"^\s*affald\s*dk\s*", "", (a.get("location") or "").split("\n")[0], flags=re.I),
                     "farver": [farve],
                     "kalendere": [navn],
                 }
