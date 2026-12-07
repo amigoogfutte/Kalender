@@ -240,7 +240,7 @@ class WidgetView(HomeAssistantView):
                     fejl.append(ent)
                     continue
                 st = self.hass.states.get(ent)
-                navn = (st.attributes.get("friendly_name") if st else None) or ent
+                navn = re.sub(r"^\s*affald\s*dk\s*", "", (st.attributes.get("friendly_name") if st else None) or "", flags=re.I) or ent
             for a in (svar or {}).get(ent, {}).get("events", []):
                 s = _tid(a.get("start"))
                 e = _tid(a.get("end"))
