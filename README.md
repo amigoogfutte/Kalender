@@ -9,6 +9,7 @@ Alle kalendere fra Home Assistant samlet i én dagsliste – i fuld skærm på i
 - Samme aftale i flere kalendere vises kun én gang (med flere farver)
 - Aftaler der er i gang lige nu markeres, overståede tones ned
 - Tryk på en aftale for tid, sted (åbner Kort) og noter
+- 🔍 Søg: skriv et ord (titel, sted, noter, kalender) og få aftaler et år tilbage og et år frem – eller skriv en dato (24/12, 24 dec, i går, fredag), uge 52 eller december og se, hvad der står i kalenderen; 📅 vælger en dato, ← → bladrer
 - ＋ opretter en ny aftale; tryk på en aftale → ✏️ Rediger eller 🗑 Slet (i kalendere der tillader det, fx Lokal kalender og Google med skriveadgang; gentagne aftaler: kun denne eller denne og fremtidige)
 - Opdaterer af sig selv hvert 5. minut, viser sidste liste uden forbindelse
 - Mørkt eller lyst tema, og "Hold skærmen tændt"

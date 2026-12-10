@@ -125,6 +125,16 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 .handl button:disabled{opacity:.5}
 .fejltekst{color:var(--warn);font-size:14px;margin-top:8px}
 .version{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
+/* Søgning */
+.ark.soeg{min-height:92vh;padding-top:14px}
+.soegfelt{display:flex;gap:8px;align-items:center;position:sticky;top:-14px;background:var(--bg2);padding:4px 0 10px;z-index:3}
+.soegfelt input[type=search]{flex:1;min-width:0;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 12px;font-size:16px;-webkit-appearance:none;appearance:none}
+.datoknap{position:relative;flex:none;width:46px;height:46px;border-radius:12px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:20px;overflow:hidden}
+.datoknap input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px}
+.ark .daghoved{position:static;padding-top:6px;background:transparent}
+.soegres{margin-top:6px}
+.soegres .overskrift{font-size:14px;color:var(--muted);margin:4px 2px 12px}
+mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1px}
 </style>
 </head>
 <body>
@@ -136,6 +146,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       <div class="uge" id="uge"></div>
     </div>
     <div class="knapper">
+      <button class="ikon" id="soeg" aria-label="Søg">🔍</button>
       <button class="ikon" id="ny" aria-label="Ny aftale" style="font-size:26px;font-weight:300">＋</button>
       <button class="ikon" id="opdater" aria-label="Opdater"><span>↻</span></button>
       <button class="ikon" id="indst" aria-label="Indstillinger">⚙️</button>
@@ -149,7 +160,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.5.3";
+  const VERSION = "0.6.0";
   const rensSted = t => (t||"").replace(/^\s*affald\s*dk\s*/i,"");
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -227,6 +238,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
     const diff=Math.round((startAfDag(d)-idag)/86400000);
     if(diff===0) return "I dag";
     if(diff===1) return "I morgen";
+    if(diff===-1) return "I går";
     return DAGE[d.getDay()];
   }
   const datoTekst = d => d.getDate()+". "+MDR[d.getMonth()];
@@ -243,19 +255,62 @@ body.indlejret .daghoved{position:static;padding-top:6px}
   setInterval(()=>{ tegnUr(); const k=nøgle(new Date()); if(k!==sidsteDag){ sidsteDag=k; hent(); } else tegnListe(); }, 15000);
 
   // ================= LISTEN =================
-  function samlAftaler(){
+  function samlAftaler(kilde){
     // Samme aftale i flere kalendere (fx delt familiekalender) vises én gang med flere farver.
     const map=new Map();
-    for(const a of aftaler){
+    for(const a of (kilde||aftaler)){
       if(!erTil(a.cal)) continue;
       const s=parseTid(a.start), e=parseTid(a.end); if(!s) continue;
       const k=(a.summary||"").trim().toLowerCase()+"|"+s.t.getTime()+"|"+(e?e.t.getTime():"");
       const cur=map.get(k);
       const kilde={cal:a.cal, uid:a.uid||null, recurrence_id:a.recurrence_id||null, rrule:a.rrule||null};
-      if(cur){ cur.kilder.push(kilde); if(!cur.cals.includes(a.cal)) cur.cals.push(a.cal); if(!cur.location&&a.location) cur.location=a.location; if(!cur.description&&a.description) cur.description=a.description; continue; }
+      if(cur){ if(!cur.kilder.some(x=>x.cal===kilde.cal&&x.uid===kilde.uid)) cur.kilder.push(kilde); if(!cur.cals.includes(a.cal)) cur.cals.push(a.cal); if(!cur.location&&a.location) cur.location=a.location; if(!cur.description&&a.description) cur.description=a.description; continue; }
       map.set(k,{summary:a.summary||"(uden titel)", location:a.location||"", description:a.description||"", start:s.t, end:e?e.t:null, heldag:s.heldag, cals:[a.cal], kilder:[kilde]});
     }
     return [...map.values()];
+  }
+  // Aftaler der rører dagen d0 (til d1), sorteret: hele dagen først, så efter tid.
+  function påDag(alle,d0,d1){
+    return alle.filter(a=>{ const slut=a.end||new Date(a.start.getTime()+(a.heldag?86400000:1)); return a.start<d1 && slut>d0 && !(a.heldag===false && slut.getTime()===d0.getTime() && a.start<d0); })
+      .sort((a,b)=> (b.heldag-a.heldag) || (a.start-b.start) || a.summary.localeCompare(b.summary,"da"));
+  }
+  // Én dag med overskrift og aftaler (bruges både i listen og i søgningen).
+  function dagSektion(d,d1,liste,idag,nu,opt){
+    opt=opt||{};
+    const erIdag=d.getTime()===idag.getTime();
+    const titel=dagTitel(d,idag);
+    let sub=(titel==="I dag"||titel==="I morgen"||titel==="I går")? DAGE[d.getDay()]+" "+datoTekst(d) : datoTekst(d)+(d.getDay()===1?" · uge "+ugenr(d):"");
+    if(opt.år && d.getFullYear()!==idag.getFullYear()) sub+=" "+d.getFullYear();
+    if(opt.år && !(d.getDay()===1) && !(titel==="I dag"||titel==="I morgen"||titel==="I går")) sub+=" · uge "+ugenr(d);
+    const sek=el("div",{class:"dag"}, el("div",{class:"daghoved"+(erIdag?" idag":"")}, el("h2",null,stort(titel)), el("span",{class:"sub"},sub)));
+    const l=el("div",{class:"liste"});
+    if(!liste.length) l.appendChild(el("div",{class:"tom"}, erIdag&&!opt.år? "Ingen flere aftaler i dag" : "Ingen aftaler"));
+    for(const a of liste){
+      const slut=a.end||a.start;
+      const forbi=!a.heldag && slut<=nu;
+      const igang=!a.heldag && a.start<=nu && slut>nu;
+      let tid;
+      if(a.heldag){
+        const dageI=Math.round(((a.end||plusDage(a.start,1))-a.start)/86400000);
+        tid=el("div",{class:"tid"}, dageI>1? "Flere dage" : "Hele dagen");
+      } else {
+        const fra = a.start<d ? "←" : hhmm(a.start);
+        const til = slut>d1 ? "→" : hhmm(slut);
+        tid=el("div",{class:"tid"}, fra, el("small",null,til));
+      }
+      const info=[];
+      if(ind.visKalNavn) info.push([...new Set(a.cals.map(kalNavn))].join(", "));
+      if(a.location) info.push(a.location.split("\n")[0]);
+      l.appendChild(el("div",{class:"aft"+(a.heldag?" heldag":"")+(forbi&&!opt.år?" forbi":"")+(igang?" nu":""), onclick:()=>visDetalje(a,opt.tilbage)},
+        el("div",{class:"farver"}, ...a.cals.map(c=>el("i",{style:"background:"+farveFor(c)}))),
+        tid,
+        el("div",{class:"tekst"},
+          igang? el("div",{class:"nu-maerke"},"Nu") : null,
+          el("div",{class:"titel"}, opt.marker? marker(a.summary,opt.marker) : a.summary),
+          info.length? el("div",{class:"info"}, opt.marker? marker(info.join(" · "),opt.marker) : info.join(" · ")) : null)));
+    }
+    sek.appendChild(l);
+    return sek;
   }
   function tegnListe(){
     const box=$("indhold"); box.innerHTML="";
@@ -266,49 +321,12 @@ body.indlejret .daghoved{position:static;padding-top:6px}
     if(!HA){ box.appendChild(el("div",{class:"login"},"Åbn appen fra Home Assistant (Kalender i sidemenuen) eller via adressen …/kalender-start")); return; }
     const nu=new Date(), idag=startAfDag(nu);
     const alle=samlAftaler();
-    const dage=[];
     if(visDage<ind.dage) visDage=ind.dage;
     for(let i=0;i<visDage;i++){
-      const d0=plusDage(idag,i), d1=plusDage(idag,i+1);
-      const liste=alle.filter(a=>{ const slut=a.end||new Date(a.start.getTime()+(a.heldag?86400000:1)); return a.start<d1 && slut>d0 && !(a.heldag===false && slut.getTime()===d0.getTime() && a.start<d0); })
-        .sort((a,b)=> (b.heldag-a.heldag) || (a.start-b.start) || a.summary.localeCompare(b.summary,"da"));
-      dage.push({d:d0, d1, liste});
-    }
-    let viste=0;
-    for(const {d,d1,liste} of dage){
-      const erIdag=d.getTime()===idag.getTime();
-      if(!liste.length && !ind.tommeDage && !erIdag) continue;
-      viste++;
-      const titel=dagTitel(d,idag);
-      const sub=(titel==="I dag"||titel==="I morgen")? DAGE[d.getDay()]+" "+datoTekst(d) : datoTekst(d)+(d.getDay()===1?" · uge "+ugenr(d):"");
-      const sek=el("div",{class:"dag"}, el("div",{class:"daghoved"+(erIdag?" idag":"")}, el("h2",null,stort(titel)), el("span",{class:"sub"},sub)));
-      const l=el("div",{class:"liste"});
-      if(!liste.length) l.appendChild(el("div",{class:"tom"}, erIdag? "Ingen flere aftaler i dag" : "Ingen aftaler"));
-      for(const a of liste){
-        const slut=a.end||a.start;
-        const forbi=!a.heldag && slut<=nu;
-        const igang=!a.heldag && a.start<=nu && slut>nu;
-        let tid;
-        if(a.heldag){
-          const dageI=Math.round(((a.end||plusDage(a.start,1))-a.start)/86400000);
-          tid=el("div",{class:"tid"}, dageI>1? "Flere dage" : "Hele dagen");
-        } else {
-          const fra = a.start<d ? "←" : hhmm(a.start);
-          const til = slut>d1 ? "→" : hhmm(slut);
-          tid=el("div",{class:"tid"}, fra, el("small",null,til));
-        }
-        const info=[];
-        if(ind.visKalNavn) info.push([...new Set(a.cals.map(kalNavn))].join(", "));
-        if(a.location) info.push(a.location.split("\n")[0]);
-        l.appendChild(el("div",{class:"aft"+(a.heldag?" heldag":"")+(forbi?" forbi":"")+(igang?" nu":""), onclick:()=>visDetalje(a)},
-          el("div",{class:"farver"}, ...a.cals.map(c=>el("i",{style:"background:"+farveFor(c)}))),
-          tid,
-          el("div",{class:"tekst"},
-            igang? el("div",{class:"nu-maerke"},"Nu") : null,
-            el("div",{class:"titel"},a.summary),
-            info.length? el("div",{class:"info"},info.join(" · ")) : null)));
-      }
-      sek.appendChild(l); box.appendChild(sek);
+      const d=plusDage(idag,i), d1=plusDage(idag,i+1);
+      const liste=påDag(alle,d,d1);
+      if(!liste.length && !ind.tommeDage && i>0) continue;
+      box.appendChild(dagSektion(d,d1,liste,idag,nu));
     }
     if(kalendere.length && !kalendere.some(k=>erTil(k.entity_id)))
       box.appendChild(el("div",{class:"tom",style:"margin-top:8px"},"Alle kalendere er slået fra – tryk ⚙️ for at vælge."));
@@ -356,7 +374,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       el("div",{class:"ark"}, el("div",{class:"arktop"}, el("h2",null,titel), el("button",{class:"luk",onclick:luk},"Luk")), ...indhold));
     $("lag").appendChild(slor);
   }
-  function visDetalje(a){
+  function visDetalje(a,tilbage){
     let tid;
     if(a.heldag){
       const sidste=plusDage(a.end||plusDage(a.start,1),-1);
@@ -375,7 +393,8 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       (funk[k.cal]&2)? el("button",{class:"slet",onclick:()=>sletAftale(a,k)},"🗑 Slet") : null)
       : (a.cals.includes("calendar.jcf_timer_aftaler")? el("div",{class:"hjaelp",style:"margin-top:12px"},"Aftaler fra JCF Timer rettes i Timer-appen.")
       : el("div",{class:"hjaelp",style:"margin-top:12px"},"Denne kalender kan ikke rettes herfra."));
-    visArk(a.summary, el("div",{class:"detalje"}, ...linjer), knapper);
+    visArk(a.summary, el("div",{class:"detalje"}, ...linjer), knapper,
+      tilbage? el("div",{class:"handl"}, el("button",{onclick:tilbage},"← Tilbage til søgningen")) : null);
   }
 
   // ================= NY / RET / SLET =================
@@ -463,6 +482,196 @@ body.indlejret .daghoved{position:static;padding-top:6px}
         el("button",{class:"slet",onclick:()=>slet(false)}, gentagen? "Slet kun denne" : "Slet"),
         gentagen? el("button",{class:"slet",onclick:()=>slet(true)},"Slet denne og fremtidige") : null,
         el("button",{onclick:()=>visDetalje(a)},"Fortryd")));
+  }
+
+  // ================= SØG =================
+  // Søg på tekst (titel, sted, noter, kalender) et år tilbage og et år frem,
+  // eller på en dato/uge/måned – så vises hvad der står i kalenderen den dag.
+  const norm = t => (t||"").toLowerCase();
+  function marker(tekst,q){
+    const ord=norm(q).split(/\s+/).filter(Boolean), lav=norm(tekst), r=[];
+    for(const o of ord){ let i=0; while((i=lav.indexOf(o,i))>=0){ r.push([i,i+o.length]); i+=o.length; } }
+    if(!r.length) return tekst;
+    r.sort((a,b)=>a[0]-b[0]);
+    const span=el("span"); let pos=0;
+    for(const [a,b] of r){ if(b<=pos) continue; const s=Math.max(a,pos); if(s>pos) span.appendChild(document.createTextNode(tekst.slice(pos,s))); span.appendChild(el("mark",null,tekst.slice(s,b))); pos=b; }
+    if(pos<tekst.length) span.appendChild(document.createTextNode(tekst.slice(pos)));
+    return span;
+  }
+  const mandag = d => plusDage(startAfDag(d), -((d.getDay()+6)%7));
+  const ugeÅr = d => plusDage(mandag(d),3).getFullYear();
+  function ugeStart(n,y){ const j4=new Date(y,0,4); return plusDage(mandag(j4),(n-1)*7); }
+  function nærmest(liste){ const i=startAfDag(new Date()).getTime(); return liste.filter(Boolean).sort((a,b)=>Math.abs(a-i)-Math.abs(b-i))[0]||null; }
+  const år2 = y => y==null? null : (String(y).length===2? 2000+Number(y) : Number(y));
+  function gyldig(y,m,d){ const x=new Date(y,m,d); return x.getFullYear()===y && x.getMonth()===m && x.getDate()===d ? x : null; }
+  function enDag(y,m,d){
+    if(y!=null) return gyldig(y,m,d);
+    const nu=new Date().getFullYear();
+    return nærmest([gyldig(nu-1,m,d),gyldig(nu,m,d),gyldig(nu+1,m,d)]);   // uden år: den nærmeste
+  }
+  function månedNr(w,helt){ w=(w||"").replace(/\.$/,""); if(w.length<3) return -1; return MDR.findIndex(m=> helt? m===w : m.startsWith(w)); }
+  const periodeDag = d => d && {type:"dag", fra:d, til:plusDage(d,1), enkelt:true, titel:stort(DAGE[d.getDay()])+" "+datoTekst(d)+" "+d.getFullYear()+" · uge "+ugenr(d)};
+  const periodeUge = m => ({type:"uge", fra:m, til:plusDage(m,7), titel:"Uge "+ugenr(m)+" "+ugeÅr(m)+" · "+datoTekst(m)+" – "+datoTekst(plusDage(m,6))});
+  const periodeMåned = (y,m) => ({type:"måned", fra:new Date(y,m,1), til:new Date(y,m+1,1), titel:stort(MDR[m])+" "+y});
+  function tolkDato(q){
+    q=norm(q).replace(/\s+/g," ").trim();
+    const idag=startAfDag(new Date());
+    const rel={"i dag":0,"idag":0,"i morgen":1,"imorgen":1,"i overmorgen":2,"overmorgen":2,"i går":-1,"igår":-1,"i forgårs":-2,"forgårs":-2};
+    if(q in rel) return periodeDag(plusDage(idag,rel[q]));
+    if(q==="denne uge"||q==="uge") return periodeUge(mandag(idag));
+    if(q==="næste uge") return periodeUge(plusDage(mandag(idag),7));
+    if(q==="sidste uge"||q==="forrige uge") return periodeUge(plusDage(mandag(idag),-7));
+    if(q==="denne måned") return periodeMåned(idag.getFullYear(),idag.getMonth());
+    if(q==="næste måned"){ const x=new Date(idag.getFullYear(),idag.getMonth()+1,1); return periodeMåned(x.getFullYear(),x.getMonth()); }
+    let m;
+    // mandag / næste mandag / på fredag
+    if((m=/^(?:på |næste |sidste |forrige )?(søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag)$/.exec(q))){
+      const mål=DAGE.indexOf(m[1]); let diff=(mål-idag.getDay()+7)%7;
+      if(/^næste /.test(q) && diff===0) diff=7;
+      if(/^(sidste|forrige) /.test(q)) diff = diff===0? -7 : diff-7;
+      return periodeDag(plusDage(idag,diff));
+    }
+    // 2026-12-24
+    if((m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(q))) return periodeDag(enDag(+m[1],m[2]-1,+m[3]));
+    // 24/12, 24.12, 24-12, 24/12/26, 24.12.2026
+    if((m=/^(\d{1,2}) ?[./-] ?(\d{1,2})(?: ?[./-] ?(\d{2}|\d{4}))?\.?$/.exec(q))) return periodeDag(enDag(år2(m[3]),m[2]-1,+m[1]));
+    // 24 dec, 24. december 2026
+    if((m=/^(\d{1,2})\.? ?([a-zæøå]+)\.?(?: (\d{2}|\d{4}))?$/.exec(q))){ const mn=månedNr(m[2]); if(mn>=0) return periodeDag(enDag(år2(m[3]),mn,+m[1])); }
+    // uge 52, uge 52 2026
+    if((m=/^uge ?(\d{1,2})(?: (\d{4}))?$/.exec(q))){
+      const n=+m[1]; if(n<1||n>53) return null;
+      const y=idag.getFullYear();
+      const st = m[2]? ugeStart(n,+m[2]) : nærmest([ugeStart(n,y-1),ugeStart(n,y),ugeStart(n,y+1)].filter(d=>ugenr(d)===n));
+      return st && ugenr(st)===n ? periodeUge(st) : null;
+    }
+    // december, december 2026, dec 2026
+    if((m=/^([a-zæøå]+)\.?(?: (\d{4}))?$/.exec(q))){
+      const mn=månedNr(m[1], !m[2]); if(mn<0) return null;
+      if(m[2]) return periodeMåned(+m[2],mn);
+      const y=idag.getFullYear(); const s=nærmest([new Date(y-1,mn,1),new Date(y,mn,1),new Date(y+1,mn,1)]);
+      return periodeMåned(s.getFullYear(),mn);
+    }
+    return null;
+  }
+  // Tekst der står i søgefeltet, når man bladrer med pilene.
+  function periodeTekst(p){
+    if(p.type==="dag") return p.fra.getDate()+"/"+(p.fra.getMonth()+1)+"/"+p.fra.getFullYear();
+    if(p.type==="uge") return "uge "+ugenr(p.fra)+" "+ugeÅr(p.fra);
+    return MDR[p.fra.getMonth()]+" "+p.fra.getFullYear();
+  }
+  function flytPeriode(p,n){
+    if(p.type==="dag") return periodeDag(plusDage(p.fra,n));
+    if(p.type==="uge") return periodeUge(plusDage(p.fra,7*n));
+    const x=new Date(p.fra.getFullYear(),p.fra.getMonth()+n,1); return periodeMåned(x.getFullYear(),x.getMonth());
+  }
+
+  const søgCache=new Map();
+  async function hentPeriode(fra,til){
+    const nøg=fra.getTime()+"|"+til.getTime();
+    if(søgCache.has(nøg)) return søgCache.get(nøg);
+    const f=fra.toISOString(), t=til.toISOString(), ud=[];
+    const haKal=kalendere.filter(k=>erTil(k.entity_id) && k.entity_id!=="calendar.jcf_timer_aftaler");
+    let fejl=0;
+    await Promise.all(haKal.map(async k=>{
+      try{
+        const r=await api("/api/calendars/"+encodeURIComponent(k.entity_id)+"?start="+encodeURIComponent(f)+"&end="+encodeURIComponent(t));
+        if(!r.ok){ fejl++; return; }
+        const liste=await r.json();
+        for(const a of (Array.isArray(liste)?liste:[])) ud.push({cal:k.entity_id, summary:a.summary, start:a.start, end:a.end, location:rensSted(a.location), description:a.description, uid:a.uid, recurrence_id:a.recurrence_id, rrule:a.rrule});
+      }catch(e){ if(e.login) throw e; fejl++; }
+    }));
+    if(erTil("calendar.jcf_timer_aftaler")){
+      try{
+        const r=await api("/api/kalender/ekstra?start="+encodeURIComponent(f)+"&end="+encodeURIComponent(t));
+        if(r.ok){ const ek=await r.json(); for(const id in (ek.aftaler||{})) for(const a of ek.aftaler[id]) ud.push({cal:id, summary:a.summary, start:a.start, end:a.end, location:rensSted(a.location), description:a.description}); }
+      }catch(e){ if(e.login) throw e; }
+    }
+    if(haKal.length && fejl===haKal.length) throw new Error("offline");
+    søgCache.set(nøg,ud);
+    return ud;
+  }
+
+  let søgTekst="", søgScroll=0, søgNr=0;
+  function visSøg(genåbn){
+    const input=el("input",{type:"search",placeholder:"Søg aftale eller dato, fx 24/12",enterkeyhint:"search",autocomplete:"off",autocorrect:"off",spellcheck:"false"});
+    input.value=søgTekst;
+    const datoVælg=el("input",{type:"date","aria-label":"Vælg dato"});
+    const res=el("div",{class:"soegres"});
+    const kør=()=>{ søgTekst=input.value; return søg(input, res); };
+    datoVælg.addEventListener("change",()=>{ if(!datoVælg.value) return; const [y,m,d]=datoVælg.value.split("-").map(Number); input.value=d+"/"+m+"/"+y; søgScroll=0; kør(); });
+    let t=null;
+    input.addEventListener("input",()=>{ clearTimeout(t); t=setTimeout(kør,350); });
+    input.addEventListener("keydown",e=>{ if(e.key==="Enter"){ clearTimeout(t); kør(); input.blur(); } });
+    visArk("Søg", el("div",{class:"soegfelt"}, input, el("label",{class:"datoknap"},"📅",datoVælg)), res);
+    const ark=document.querySelector(".ark"); ark.classList.add("soeg");
+    ark.addEventListener("scroll",()=>{ søgScroll=ark.scrollTop; },{passive:true});
+    if(søgTekst) kør().then(()=>{ if(genåbn) ark.scrollTop=søgScroll; });
+    else { visHjælp(input,res); input.focus(); }
+  }
+  function visHjælp(input,res){
+    res.innerHTML="";
+    const prøv=tekst=>el("button",{class:"chip",onclick:()=>{ input.value=tekst; søgTekst=tekst; søg(input,res); }},stort(tekst));
+    res.appendChild(el("div",{class:"raekke",style:"margin:4px 0 14px"}, prøv("i dag"), prøv("i morgen"), prøv("denne uge"), prøv("næste uge"), prøv("denne måned")));
+    res.appendChild(el("div",{class:"hjaelp"},
+      "Skriv et ord fra aftalen – fx et navn, en adresse eller en kalender – så søges der et år tilbage og et år frem.",
+      el("br"), el("br"),
+      "Eller skriv en dato for at se, hvad der står i kalenderen den dag: 24/12, 24.12.2026, 24 dec, i går, fredag. Du kan også skrive uge 52 eller december. Tryk 📅 for at vælge en dato."));
+  }
+  async function søg(input,res){
+    const nr=++søgNr;
+    const q=input.value.trim();
+    if(!q){ visHjælp(input,res); return; }
+    const p=tolkDato(q);
+    const nu=new Date(), idag=startAfDag(nu);
+    if(!p && q.length<2){ res.innerHTML=""; res.appendChild(el("div",{class:"tom"},"Skriv mindst 2 bogstaver")); return; }
+    const fra = p? p.fra : plusDage(idag,-365), til = p? p.til : plusDage(idag,366);
+    res.innerHTML=""; res.appendChild(el("div",{class:"tom"},"Søger …"));
+    let rå, offline=false;
+    try{ rå=await hentPeriode(fra,til); }
+    catch(e){
+      if(nr!==søgNr) return;
+      if(e.login){ res.innerHTML=""; res.appendChild(el("div",{class:"tom"},"Ikke logget ind – luk og tryk på linjen øverst for at logge ind.")); return; }
+      rå=aftaler; offline=true;
+    }
+    if(nr!==søgNr) return;
+    const alle=samlAftaler(rå);
+    const tilbage=()=>visSøg(true);
+    res.innerHTML="";
+    if(offline) res.appendChild(el("div",{class:"tom",style:"margin-bottom:10px;color:var(--warn)"},"Ingen forbindelse – viser kun de aftaler, der er gemt på telefonen."));
+    if(p){
+      const flyt=n=>{ const np=flytPeriode(p,n); input.value=periodeTekst(np); søgTekst=input.value; søgScroll=0; søg(input,res); };
+      res.appendChild(el("div",{class:"raekke",style:"align-items:center;flex-wrap:nowrap;margin:2px 0 12px"},
+        el("button",{class:"chip","aria-label":"Forrige",onclick:()=>flyt(-1)},"←"),
+        el("div",{style:"flex:1;text-align:center;font-weight:600;line-height:1.3"},p.titel),
+        el("button",{class:"chip","aria-label":"Næste",onclick:()=>flyt(1)},"→")));
+      let antal=0;
+      for(let d=p.fra; d<p.til; d=plusDage(d,1)){
+        const d1=plusDage(d,1), liste=påDag(alle,d,d1);
+        if(!liste.length && !p.enkelt) continue;
+        antal+=liste.length;
+        const sek=dagSektion(d,d1,liste,idag,nu,{år:true,tilbage});
+        if(p.enkelt) sek.querySelector(".daghoved").classList.add("hidden");
+        res.appendChild(sek);
+      }
+      if(!p.enkelt && !antal) res.appendChild(el("div",{class:"tom"},"Ingen aftaler i perioden"));
+      return;
+    }
+    const ord=norm(q).split(/\s+/).filter(Boolean);
+    const hits=alle.filter(a=>{ const h=norm([a.summary,a.location,a.description,...a.cals.map(kalNavn)].join(" ")); return ord.every(o=>h.includes(o)); });
+    const kommende=hits.filter(a=>(a.end||a.start)>idag).sort((a,b)=>a.start-b.start);
+    const tidligere=hits.filter(a=>(a.end||a.start)<=idag).sort((a,b)=>b.start-a.start);
+    res.appendChild(el("div",{class:"overskrift"}, hits.length? hits.length+" aftale"+(hits.length===1?"":"r")+" med »"+q+"« – et år tilbage og et år frem" : "Ingen aftaler med »"+q+"« et år tilbage og et år frem"));
+    const MAKS=150;
+    const vis=(overskrift,liste)=>{
+      if(!liste.length) return;
+      res.appendChild(el("h3",null,overskrift+" ("+liste.length+")"));
+      const grupper=new Map();
+      for(const a of liste.slice(0,MAKS)){ const k=nøgle(a.start); if(!grupper.has(k)) grupper.set(k,[]); grupper.get(k).push(a); }
+      for(const l of grupper.values()){ const d=startAfDag(l[0].start); res.appendChild(dagSektion(d,plusDage(d,1),l.sort((a,b)=>(b.heldag-a.heldag)||(a.start-b.start)),idag,nu,{år:true,tilbage,marker:q})); }
+      if(liste.length>MAKS) res.appendChild(el("div",{class:"tom"},"… og "+(liste.length-MAKS)+" mere – skriv et ord mere for at finde den rigtige."));
+    };
+    vis("Kommende",kommende);
+    vis("Tidligere",tidligere);
   }
 
   // ================= INDSTILLINGER (ark) =================
@@ -643,7 +852,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
       }catch(e){ if(e.login) throw e; }
       // Behold gamle aftaler fra kalendere der fejlede denne gang.
       for(const a of aftaler) if(fejl[a.cal]) nye.push(a);
-      aftaler=nye; fejlKal=fejl; hentet=Date.now();
+      aftaler=nye; fejlKal=fejl; hentet=Date.now(); søgCache.clear();
       ls.set("kal_aftaler",aftaler); ls.set("kal_hentet",hentet);
       const nFejl=Object.keys(fejl).filter(erTil).length;
       status={type:"ok",tekst:"Opdateret kl. "+hhmm(new Date())+(nFejl? " · "+nFejl+" kalender"+(nFejl>1?"e":"")+" svarede ikke" : "")};
@@ -665,6 +874,7 @@ body.indlejret .daghoved{position:static;padding-top:6px}
   if(HA) fetch("widget.js",{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{ widgetScript=t; }).catch(()=>{});
   $("opdater").addEventListener("click",()=>hent());
   $("ny").addEventListener("click",()=>{ if(HA) visFormular(null,null); });
+  $("soeg").addEventListener("click",()=>{ if(HA) visSøg(); });
   $("indst").addEventListener("click",()=>{ åbenPalet=null; visIndstillinger(); });
   $("status").addEventListener("click",()=>{ status.type==="login"? startLogin() : hent(); });
   if("serviceWorker" in navigator && HA) navigator.serviceWorker.register("sw.js").catch(()=>{});
