@@ -256,7 +256,8 @@ async function main() {
     }
     return true;
   };
-  await wv.loadURL(cfg.url + "/kalender-app/index.html?indlejret=1#token=" + encodeURIComponent(cfg.token));
+  // v= gør adressen ny hver gang, så telefonen aldrig viser en gammel, gemt udgave af appen.
+  await wv.loadURL(cfg.url + "/kalender-app/index.html?indlejret=1&v=" + Date.now() + "#token=" + encodeURIComponent(cfg.token));
   await wv.present(true);
   // Scriptables eget ✕ er trykket: gå til hjemmeskærmen via genvejen.
   Safari.open("shortcuts://run-shortcut?name=" + encodeURIComponent(GENVEJ));

@@ -160,7 +160,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.6.0";
+  const VERSION = "0.6.1";
   const rensSted = t => (t||"").replace(/^\s*affald\s*dk\s*/i,"");
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -878,6 +878,15 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
   $("indst").addEventListener("click",()=>{ åbenPalet=null; visIndstillinger(); });
   $("status").addEventListener("click",()=>{ status.type==="login"? startLogin() : hent(); });
   if("serviceWorker" in navigator && HA) navigator.serviceWorker.register("sw.js").catch(()=>{});
+  // Er der kommet en ny version, men telefonen viser en gammel, gemt udgave? Så hentes den nye med det samme.
+  if(HA) fetch("index.html?nyeste="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
+    const m=/const VERSION = "([^"]+)"/.exec(t||"");
+    if(!m || m[1]===VERSION) return;
+    let prøvet=null; try{ prøvet=sessionStorage.getItem("kal_nyversion"); sessionStorage.setItem("kal_nyversion",m[1]); }catch(e){}
+    if(prøvet===m[1]) return;
+    const q=new URLSearchParams(location.search); q.set("v",Date.now());
+    location.replace(location.pathname+"?"+q.toString());
+  }).catch(()=>{});
   (async()=>{
     await handleLoginReturn();
     hent(); vaagen();
