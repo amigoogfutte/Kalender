@@ -175,7 +175,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.7.1";
+  const VERSION = "0.7.2";
   const rensSted = t => (t||"").replace(/^\s*affald\s*dk\s*/i,"");
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };

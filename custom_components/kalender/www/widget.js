@@ -99,9 +99,10 @@ async function opdaterScript(cfg, data) {
     if (!cfg || !data || !(data.script > SCRIPT_V)) return;
     const r = new Request(cfg.url + "/kalender-app/widget.js?v=" + Date.now());
     r.timeoutInterval = 15;
-    const ny = await r.loadString();
-    // Kun et helt script med det rigtige nummer må erstatte det gamle.
-    if (!r.response || r.response.statusCode !== 200 || !ny.includes("const SCRIPT_V = " + data.script + ";") || !ny.trim().endsWith("await main();")) return;
+    // Læses som UTF-8, for ellers kan æ, ø og å blive ødelagt undervejs.
+    const ny = (await r.load()).toRawString() || "";
+    // Kun et helt script med det rigtige nummer og hele danske bogstaver må erstatte det gamle.
+    if (!ny.includes('"søndag"') || !r.response || r.response.statusCode !== 200 || !ny.includes("const SCRIPT_V = " + data.script + ";") || !ny.trim().endsWith("await main();")) return;
     const sti = module.filename;
     let f = FileManager.local();
     try { if (f.isFileStoredIniCloud(sti)) f = FileManager.iCloud(); } catch (e) {}
