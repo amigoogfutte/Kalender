@@ -22,7 +22,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import APP_URL, DOMAIN, PANEL_URL_PATH, STORAGE_DIR
+from .const import APP_URL, BG_VERSION, DOMAIN, PANEL_URL_PATH, STORAGE_DIR
+from .tema import NAVNE, find_tema
 
 _LOGGER = logging.getLogger(__name__)
 WWW = Path(__file__).parent / "www"
@@ -42,7 +43,7 @@ def _rens(d: dict) -> dict:
         ud["farve"] = {k: v for k, v in farve.items() if isinstance(k, str) and _ENT_RE.match(k) and isinstance(v, str) and _FARVE_RE.match(v)}
     if isinstance(d.get("dage"), int) and 1 <= d["dage"] <= 90:
         ud["dage"] = d["dage"]
-    for k in ("tommeDage", "lys", "vaagen", "visKalNavn"):
+    for k in ("tommeDage", "lys", "vaagen", "visKalNavn", "baggrund"):
         if isinstance(d.get(k), bool):
             ud[k] = d[k]
     if isinstance(d.get("opdateret"), (int, float)):
@@ -195,6 +196,28 @@ def _tid(x) -> tuple[datetime, bool] | None:
     return None
 
 
+def _tema(hass: HomeAssistant) -> dict:
+    """Dagens baggrund. Fødselsdage kommer fra sensor.fodselsdag_* (dage til næste fødselsdag)."""
+    foedselsdag = any(st.entity_id.startswith("sensor.fodselsdag_") and st.state in ("0", "0.0") for st in hass.states.async_all("sensor"))
+    navn = find_tema(dt_util.now().date(), foedselsdag)
+    # Billederne hedder <adresse><navn>-<form>-<udgave>.jpg: hoej, stor eller bred og moerk eller lys.
+    return {"navn": navn, "titel": NAVNE[navn], "adresse": f"{APP_URL}/bg/", "v": BG_VERSION}
+
+
+class TemaView(HomeAssistantView):
+    """Dagens baggrund til appen."""
+
+    url = "/api/kalender/tema"
+    name = "api:kalender:tema"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        return self.json(_tema(self.hass))
+
+
 class WidgetView(HomeAssistantView):
     """Aftaler samlet til widgetten, efter brugerens valg (virker også med langtids-token)."""
 
@@ -266,7 +289,8 @@ class WidgetView(HomeAssistantView):
                     "kalendere": [navn],
                 }
         liste = sorted(aftaler.values(), key=lambda a: (a["start"][:10], not a["heldag"], a["start"], a["titel"]))
-        return self.json({"nu": nu.isoformat(), "dage": dage, "aftaler": liste, "fejl": fejl, "lys": bool(ind.get("lys"))})
+        return self.json({"nu": nu.isoformat(), "dage": dage, "aftaler": liste, "fejl": fejl, "lys": bool(ind.get("lys")),
+                          "baggrund": _tema(self.hass) if ind.get("baggrund", True) else None})
 
 
 # ---- Opret / ret / slet aftaler ----
@@ -402,7 +426,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         timer_rod = Path(hass.config.path("timeregistrering"))
-        for view in (IndstillingerView(hass, store), WidgetView(hass, store), EkstraView(hass, timer_rod), AftaleView(hass), AppRedirectView()):
+        for view in (IndstillingerView(hass, store), WidgetView(hass, store), EkstraView(hass, timer_rod), TemaView(hass), AftaleView(hass), AppRedirectView()):
             hass.http.register_view(view)
         data["http_registered"] = True
 

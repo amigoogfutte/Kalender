@@ -134,10 +134,21 @@ body.indlejret .daghoved{position:static;padding-top:6px}
 .ark .daghoved{position:static;padding-top:6px;background:transparent}
 .soegres{margin-top:6px}
 .soegres .overskrift{font-size:14px;color:var(--muted);margin:4px 2px 12px}
+/* Baggrund der følger højtider og årstider: billedet ligger fast bag listen */
+#bag{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;z-index:-1;background:center bottom/cover no-repeat;opacity:0;transition:opacity .6s;pointer-events:none}
+body.billede #bag{opacity:1}
+body.billede{background:transparent}
+body.billede .wrap{--card:rgba(13,25,42,.8);--bg2:rgba(13,25,42,.62);--muted:#D3DDE9;--accent:#A5D6FF;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+body.billede.lys .wrap{--card:rgba(255,255,255,.82);--bg2:rgba(255,255,255,.72);--muted:#36424F;--accent:#0B4F94;text-shadow:none}
+body.billede .aft,body.billede .login{text-shadow:none}
+body.billede .daghoved{background:transparent}
+body.billede .daghoved.klistret{background:rgba(9,18,32,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);margin:0 -16px;padding-left:18px;padding-right:18px}
+body.billede.lys .daghoved.klistret{background:rgba(255,255,255,.9)}
 mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1px}
 </style>
 </head>
 <body>
+<div id="bag" aria-hidden="true"></div>
 <div class="wrap">
   <div class="hero">
     <div>
@@ -160,7 +171,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.6.1";
+  const VERSION = "0.7.0";
   const rensSted = t => (t||"").replace(/^\s*affald\s*dk\s*/i,"");
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -175,7 +186,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
 
   // ================= INDSTILLINGER =================
   const PALET=["#5DA9F6","#F2B84B","#4CC38A","#F28B82","#B39DDB","#4DD0E1","#FF8A65","#AED581","#F48FB1","#90A4AE","#FFD54F","#7986CB","#A1887F","#E57373","#81C784","#64B5F6"];
-  const DEF={ til:{}, farve:{}, dage:14, tommeDage:false, lys:false, vaagen:false, visKalNavn:true };
+  const DEF={ til:{}, farve:{}, dage:14, tommeDage:false, lys:false, vaagen:false, visKalNavn:true, baggrund:true };
   let ind=Object.assign({}, DEF, ls.get("kal_ind",{}));
   const INDLEJRET = new URLSearchParams(location.search).has("indlejret");
   // Token fra Scriptable-widgetten (sendes i #-delen, så den aldrig rammer en server-log).
@@ -251,6 +262,31 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
     $("dato").textContent=stort(DAGE[n.getDay()])+" "+datoTekst(n);
     $("uge").textContent="Uge "+ugenr(n)+" · "+n.getFullYear();
   }
+  // ================= BAGGRUND =================
+  // Home Assistant vælger billedet efter datoen (højtid, fødselsdag eller årstid). Det sidste huskes, så det er der med det samme.
+  let tema=ls.get("kal_tema",null), bagUrl="";
+  function visBaggrund(){
+    const til = HA && ind.baggrund!==false && tema && tema.navn;
+    if(!til){ bagUrl=""; document.body.classList.remove("billede"); return; }
+    const url=tema.adresse+tema.navn+"-"+(window.innerWidth>window.innerHeight*0.8?"bred":"hoej")+"-"+(ind.lys?"lys":"moerk")+".jpg?v="+tema.v;
+    if(url===bagUrl) return;
+    bagUrl=url;
+    const img=new Image();
+    img.onload=()=>{ if(bagUrl!==url) return; $("bag").style.backgroundImage='url("'+url+'")'; document.body.classList.add("billede"); };
+    img.onerror=()=>{ if(bagUrl===url){ bagUrl=""; document.body.classList.remove("billede"); } };
+    img.src=url;
+  }
+  let temaHentet=0, temaDag="";
+  async function hentTema(){
+    const dag=nøgle(new Date());
+    if(dag===temaDag && Date.now()-temaHentet<10*60000) return;   // højst hvert 10. minut, og altid ved ny dag
+    try{ const r=await api("/api/kalender/tema"); if(!r.ok) return; tema=await r.json(); ls.set("kal_tema",tema); temaDag=dag; temaHentet=Date.now(); }catch(e){ if(e.login) throw e; }
+    visBaggrund();
+  }
+  window.addEventListener("resize",visBaggrund);
+  // Dagens overskrift klæber øverst, når man ruller. Kun da får den en baggrund.
+  window.addEventListener("scroll",()=>{ if(INDLEJRET || !document.body.classList.contains("billede")) return; const rulle=window.scrollY>40; document.querySelectorAll("#indhold .daghoved").forEach(h=>{ const y=h.getBoundingClientRect().top; h.classList.toggle("klistret", rulle && y<1); }); },{passive:true});
+
   let sidsteDag=nøgle(new Date());
   setInterval(()=>{ tegnUr(); const k=nøgle(new Date()); if(k!==sidsteDag){ sidsteDag=k; hent(); } else tegnListe(); }, 15000);
 
@@ -344,6 +380,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
       obs.observe(mere);
     }
     box.appendChild(el("div",{class:"version"},"Kalender v"+VERSION));
+    window.dispatchEvent(new Event("scroll"));   // den klæbende overskrift får sin baggrund igen
   }
   let obs=null;
   // Henter selv videre, når bunden kommer i syne. Er der 90 dage i træk uden aftaler, stopper den og viser en knap i stedet,
@@ -703,6 +740,8 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
       el("h3",null,"Visning"),
       kontakt("Vis dage uden aftaler","tommeDage"),
       kontakt("Vis kalenderens navn","visKalNavn"),
+      kontakt("Baggrund efter højtid og årstid","baggrund",visBaggrund),
+      ind.baggrund!==false && tema && tema.titel? el("div",{class:"hjaelp",style:"margin:-2px 2px 8px"},"Lige nu: "+tema.titel+". Gælder både her og på widgetten. Skifter af sig selv ved højtider og på jeres fødselsdage.") : null,
       kontakt("Lyst tema","lys",anvendTema),
       kontakt("Hold skærmen tændt","vaagen",vaagen),
       el("h3",null,"Widget på hjemmeskærmen"),
@@ -756,7 +795,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
     try{ await navigator.clipboard.writeText(tekst); toast("Widget-script kopieret"); }
     catch(e){ toast("Kopiering blev afvist – prøv igen"); }
   }
-  function anvendTema(){ document.body.classList.toggle("lys",!!ind.lys); document.querySelector('meta[name="theme-color"]').content= ind.lys? "#F3F5F8" : "#0F1B2A"; }
+  function anvendTema(){ document.body.classList.toggle("lys",!!ind.lys); document.querySelector('meta[name="theme-color"]').content= ind.lys? "#F3F5F8" : "#0F1B2A"; visBaggrund(); }
   let lås=null;
   async function vaagen(){
     try{
@@ -821,6 +860,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
     henter=true; status={type:"henter",tekst:"Henter …"}; tegnStatus();
     try{
       if(!indHentet){ await hentInd(); indHentet=true; }
+      await hentTema();
       const r=await api("/api/calendars");
       if(!r.ok) throw new Error("Kunne ikke hente kalendere ("+r.status+")");
       kalendere=(await r.json()).filter(k=>k&&k.entity_id).map(k=>({entity_id:k.entity_id,name:rensSted(k.name)||k.entity_id}));

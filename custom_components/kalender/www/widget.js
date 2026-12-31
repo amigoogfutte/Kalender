@@ -5,6 +5,7 @@
 // Kalender – widget til hjemmeskærmen (fra Kalender-appen i Home Assistant).
 // Viser de kalendere og farver, du har valgt i appens ⚙️.
 // Tryk på widgetten åbner hele kalenderen. Scriptables ✕ sender dig til hjemmeskærmen via genvejen "Til hjemmeskærm".
+// Baggrunden følger højtider, fødselsdage og årstider. Home Assistant vælger billedet, så nye billeder kommer af sig selv.
 // Parameter på widgetten: tom = side 1 (med dato), 2 = fortsætter listen (til at fylde hele siden).
 
 const STANDARD_URL = "__HA_URL__";
@@ -67,6 +68,30 @@ function fraCache() {
   try { return fm.fileExists(cacheFil) ? JSON.parse(fm.readString(cacheFil)) : null; } catch (e) { return null; }
 }
 
+// Dagens baggrund. Billedet gemmes på telefonen, så det kun hentes, når temaet skifter.
+async function hentBaggrund(cfg, data) {
+  const b = data && data.baggrund;
+  const fam = config.widgetFamily || "large";
+  if (!cfg || !b || !b.navn || fam.startsWith("accessory")) return null;
+  const form = fam === "medium" || (fam === "extraLarge" && Device.isPad()) ? "bred" : fam === "large" || fam === "small" ? "stor" : "hoej";
+  const billede = b.navn + "-" + form + "-" + (data.lys ? "lys" : "moerk") + ".jpg";
+  const mappe = fm.cacheDirectory(), start = "kalender-bg-" + b.v + "-";
+  const fil = fm.joinPath(mappe, start + billede);
+  try {
+    if (fm.fileExists(fil)) { const gemt = fm.readImage(fil); if (gemt) return gemt; }
+    const r = new Request(cfg.url + b.adresse + billede + "?v=" + b.v);
+    r.timeoutInterval = 15;
+    const d = await r.load();
+    if (!r.response || r.response.statusCode !== 200) return null;
+    const img = Image.fromData(d);
+    if (!img) return null;
+    fm.write(fil, d);
+    // Ryd op efter tidligere temaer.
+    for (const f of fm.listContents(mappe)) if (f.startsWith("kalender-bg-") && !f.startsWith(start + b.navn + "-")) fm.remove(fm.joinPath(mappe, f));
+    return img;
+  } catch (e) { return null; } // uden billede bruges den almindelige baggrund
+}
+
 // Lav listen af linjer: dag-overskrifter og aftaler.
 function linjer(data) {
   const nu = new Date(), idag = startAfDag(nu);
@@ -97,21 +122,27 @@ function linjer(data) {
   return ud;
 }
 
-function farver(lys) {
+function farver(lys, billede) {
+  // Oven på et billede er teksten tydeligere og får en svag skygge.
+  if (billede) return lys
+    ? { bg1: "#FFFFFF", bg2: "#EEF2F7", ink: "#0E1824", muted: "#2C3745", accent: "#0B4F94", nu: "#7A4500", skygge: "#FFFFFF" }
+    : { bg1: "#13233A", bg2: "#0B1626", ink: "#FFFFFF", muted: "#E3EAF3", accent: "#A5D6FF", nu: "#FFD27A", skygge: "#000000" };
   return lys
     ? { bg1: "#FFFFFF", bg2: "#EEF2F7", ink: "#14202E", muted: "#5B6878", accent: "#1F6FC2", nu: "#A86300" }
     : { bg1: "#13233A", bg2: "#0B1626", ink: "#F2F5F9", muted: "#9FB0C4", accent: "#5DA9F6", nu: "#F2B84B" };
 }
 
-function byg(data, fejl) {
+function byg(data, fejl, billede) {
   const side = Math.max(1, parseInt(args.widgetParameter, 10) || 1);
   const fam = config.widgetFamily || "large";
-  const c = farver(data && data.lys);
+  const c = farver(data && data.lys, billede);
   const w = new ListWidget();
+  const skyg = t => { if (c.skygge) { t.shadowColor = new Color(c.skygge, 0.75); t.shadowRadius = 2; t.shadowOffset = new Point(0, 0.5); } };
   const g = new LinearGradient();
   g.colors = [new Color(c.bg1), new Color(c.bg2)];
   g.locations = [0, 1];
   w.backgroundGradient = g;
+  if (billede) w.backgroundImage = billede;
   w.setPadding(14, 16, 10, 16);
   w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
   w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
@@ -127,11 +158,13 @@ function byg(data, fejl) {
     t.font = Font.boldSystemFont(fam === "small" ? 14 : 18);
     t.textColor = new Color(c.ink);
     t.lineLimit = 1;
+    skyg(t);
     top.addSpacer();
     if (fam !== "small") {
       const u = top.addText("Uge " + ugenr(nu));
       u.font = Font.mediumSystemFont(13);
       u.textColor = new Color(c.muted);
+      skyg(u);
     }
     w.addSpacer(6);
   }
@@ -140,6 +173,7 @@ function byg(data, fejl) {
     const t = w.addText(fejl || "Ingen data endnu – tryk for at åbne");
     t.font = Font.systemFont(13);
     t.textColor = new Color(c.muted);
+    skyg(t);
     w.addSpacer();
     return w;
   }
@@ -159,6 +193,7 @@ function byg(data, fejl) {
     const t = w.addText(side === 1 ? "Ingen aftaler de næste " + data.dage + " dage" : "");
     t.font = Font.systemFont(13);
     t.textColor = new Color(c.muted);
+    skyg(t);
   }
   let første = true;
   for (const l of vis) {
@@ -167,11 +202,13 @@ function byg(data, fejl) {
       const t = w.addText(l.tekst.toUpperCase() + (l.forts ? " (FORTS.)" : ""));
       t.font = Font.semiboldSystemFont(11);
       t.textColor = new Color(l.tekst === "I dag" ? c.accent : c.muted);
+      skyg(t);
       w.addSpacer(2);
     } else if (l.type === "tom") {
       const t = w.addText(l.tekst);
       t.font = Font.systemFont(13);
       t.textColor = new Color(c.muted);
+      skyg(t);
     } else {
       const r = w.addStack();
       r.centerAlignContent();
@@ -191,11 +228,13 @@ function byg(data, fejl) {
       tid.font = l.heldag ? Font.mediumSystemFont(11) : Font.semiboldMonospacedSystemFont(12);
       tid.textColor = new Color(l.igang ? c.nu : (l.heldag ? c.muted : c.ink));
       tid.lineLimit = 1;
+      skyg(tid);
       ts.addSpacer();
       const ti = r.addText(l.titel);
       ti.font = Font.mediumSystemFont(13);
       ti.textColor = new Color(c.ink);
       ti.lineLimit = 1;
+      skyg(ti);
       r.addSpacer();
     }
     første = false;
@@ -208,6 +247,7 @@ function byg(data, fejl) {
   const b = bund.addText(fejlTekst + "kl. " + hhmm(new Date(data.hentet || Date.now())) + " · " + fam);
   b.font = Font.systemFont(9);
   b.textColor = new Color(c.muted);
+  skyg(b);
   return w;
 }
 
@@ -222,7 +262,7 @@ async function main() {
     if (cfg) {
       try { data = await hent(cfg); } catch (e) { fejl = e.message === "Token virker ikke" ? e.message : "Ingen forbindelse"; data = fraCache(); }
     } else fejl = "Tryk for at sætte op";
-    Script.setWidget(byg(data, fejl));
+    Script.setWidget(byg(data, fejl, await hentBaggrund(cfg, data)));
     Script.complete();
     return;
   }
@@ -233,7 +273,7 @@ async function main() {
     // Første gang: tjek tokenet og vis hvordan widgetten ser ud.
     try {
       const data = await hent(cfg);
-      await byg(data, null).presentLarge();
+      await byg(data, null, await hentBaggrund(cfg, data)).presentLarge();
     } catch (e) {
       const a = new Alert();
       a.title = "Det virkede ikke";
