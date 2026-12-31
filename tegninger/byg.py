@@ -1,8 +1,8 @@
 """Tegner baggrundene til Kalender: python3 byg.py [ud-mappe] [tema ...]
 
 Landsbyen er den samme som i festtemaerne på Home Assistant-skærmene (landsby-fest.js og landsby-aar.js).
-Højtidernes motiver ligger i motiver.js. Hvert tema gemmes i tre former og to udgaver:
-  hoej (høj widget og telefon), stor (stor og lille widget), bred (mellem widget og pc)
+Højtidernes motiver ligger i motiver.js. Hvert tema gemmes i fire former og to udgaver:
+  hoej (appen på telefonen), xl (høj widget), stor (stor og lille widget), bred (mellem widget og pc)
   moerk (dæmpet, til hvid tekst) og lys (bleget, til mørk tekst)
 """
 import io, json, re, sys
@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 HER = Path(__file__).parent
 UD = Path(sys.argv[1]) if len(sys.argv) > 1 else HER.parent / "custom_components/kalender/www/bg"
 KUN = [a for a in sys.argv[2:] if not a.startswith("--")]
-STR = {"hoej": (800, 1738), "stor": (840, 880), "bred": (1600, 900)}
+STR = {"hoej": (800, 1738), "xl": (800, 1292), "stor": (840, 880), "bred": (1600, 900)}
 
 
 def erstat(s, a, b, antal=1):
@@ -43,7 +43,7 @@ def moerk(a, form):
     maet = 1 - a.min(axis=2, keepdims=True) / 255 / np.maximum(v, 1e-3)
     h = a.shape[0]
     loft = np.full(h, 0.40)
-    if form == "hoej":  # listen når sjældent helt ned, så landskabet nederst må være lysere
+    if form == "hoej":  # i appen har aftalerne deres egne kort, så landskabet nederst må være lysere
         loft = np.interp(np.arange(h) / h, [0, 0.62, 0.74, 0.94, 1], [0.40, 0.40, 0.56, 0.56, 0.46])
     k = 1.5
     ny = loft[:, None, None] * (1 - np.exp(-k * v)) / (1 - np.exp(-k))

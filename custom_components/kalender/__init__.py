@@ -22,7 +22,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import APP_URL, BG_VERSION, DOMAIN, PANEL_URL_PATH, STORAGE_DIR
+from .const import APP_URL, BG_VERSION, DOMAIN, PANEL_URL_PATH, STORAGE_DIR, WIDGET_VERSION
 from .tema import NAVNE, find_tema
 
 _LOGGER = logging.getLogger(__name__)
@@ -290,7 +290,7 @@ class WidgetView(HomeAssistantView):
                 }
         liste = sorted(aftaler.values(), key=lambda a: (a["start"][:10], not a["heldag"], a["start"], a["titel"]))
         return self.json({"nu": nu.isoformat(), "dage": dage, "aftaler": liste, "fejl": fejl, "lys": bool(ind.get("lys")),
-                          "baggrund": _tema(self.hass) if ind.get("baggrund", True) else None})
+                          "baggrund": _tema(self.hass) if ind.get("baggrund", True) else None, "script": WIDGET_VERSION})
 
 
 # ---- Opret / ret / slet aftaler ----

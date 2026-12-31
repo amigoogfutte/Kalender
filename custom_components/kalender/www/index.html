@@ -36,6 +36,7 @@ html,body,button,a,input,select,label{touch-action:manipulation}
 .knapper{display:flex;gap:8px}
 .ikon{width:44px;height:44px;border-radius:22px;border:0;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer}
 .ikon:active{opacity:.6}
+@media(max-width:410px){.hero{gap:8px}.ur{font-size:54px}.knapper{gap:6px}.ikon{width:40px;height:40px;border-radius:20px;font-size:18px}}
 .ikon.drejer span{display:inline-block;animation:drej 1s linear infinite}
 @keyframes drej{to{transform:rotate(360deg)}}
 
@@ -141,6 +142,9 @@ body.billede{background:transparent}
 body.billede .wrap{--card:rgba(13,25,42,.8);--bg2:rgba(13,25,42,.62);--muted:#D3DDE9;--accent:#A5D6FF;text-shadow:0 1px 3px rgba(0,0,0,.55)}
 body.billede.lys .wrap{--card:rgba(255,255,255,.82);--bg2:rgba(255,255,255,.72);--muted:#36424F;--accent:#0B4F94;text-shadow:none}
 body.billede .aft,body.billede .login{text-shadow:none}
+/* Overståede aftaler: kun teksten dæmpes, så billedet ikke skinner igennem kortet */
+body.billede .aft.forbi{opacity:1}
+body.billede .aft.forbi>*{opacity:.62}
 body.billede .daghoved{background:transparent}
 body.billede .daghoved.klistret{background:rgba(9,18,32,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);margin:0 -16px;padding-left:18px;padding-right:18px}
 body.billede.lys .daghoved.klistret{background:rgba(255,255,255,.9)}
@@ -171,7 +175,7 @@ mark{background:rgba(242,184,75,.35);color:inherit;border-radius:3px;padding:0 1
 <script>
 (function(){
   "use strict";
-  const VERSION = "0.7.0";
+  const VERSION = "0.7.1";
   const rensSted = t => (t||"").replace(/^\s*affald\s*dk\s*/i,"");
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };

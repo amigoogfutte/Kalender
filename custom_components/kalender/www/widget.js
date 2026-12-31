@@ -9,6 +9,7 @@
 // Parameter på widgetten: tom = side 1 (med dato), 2 = fortsætter listen (til at fylde hele siden).
 
 const STANDARD_URL = "__HA_URL__";
+const SCRIPT_V = 2; // skal følge WIDGET_VERSION i const.py. Home Assistant siger til, når der er en nyere.
 const N_TOKEN = "kalender_ha_token";
 const N_URL = "kalender_ha_url";
 const GENVEJ = "Til hjemmeskærm"; // Genvej i Genveje-appen med handlingen "Gå til hjemmeskærm"
@@ -73,7 +74,7 @@ async function hentBaggrund(cfg, data) {
   const b = data && data.baggrund;
   const fam = config.widgetFamily || "large";
   if (!cfg || !b || !b.navn || fam.startsWith("accessory")) return null;
-  const form = fam === "medium" || (fam === "extraLarge" && Device.isPad()) ? "bred" : fam === "large" || fam === "small" ? "stor" : "hoej";
+  const form = fam === "medium" || (fam === "extraLarge" && Device.isPad()) ? "bred" : fam === "large" || fam === "small" ? "stor" : "xl";
   const billede = b.navn + "-" + form + "-" + (data.lys ? "lys" : "moerk") + ".jpg";
   const mappe = fm.cacheDirectory(), start = "kalender-bg-" + b.v + "-";
   const fil = fm.joinPath(mappe, start + billede);
@@ -90,6 +91,22 @@ async function hentBaggrund(cfg, data) {
     for (const f of fm.listContents(mappe)) if (f.startsWith("kalender-bg-") && !f.startsWith(start + b.navn + "-")) fm.remove(fm.joinPath(mappe, f));
     return img;
   } catch (e) { return null; } // uden billede bruges den almindelige baggrund
+}
+
+// Er der en nyere udgave af scriptet i Home Assistant, så gem den oven i denne. Den bruges fra næste opdatering.
+async function opdaterScript(cfg, data) {
+  try {
+    if (!cfg || !data || !(data.script > SCRIPT_V)) return;
+    const r = new Request(cfg.url + "/kalender-app/widget.js?v=" + Date.now());
+    r.timeoutInterval = 15;
+    const ny = await r.loadString();
+    // Kun et helt script med det rigtige nummer må erstatte det gamle.
+    if (!r.response || r.response.statusCode !== 200 || !ny.includes("const SCRIPT_V = " + data.script + ";") || !ny.trim().endsWith("await main();")) return;
+    const sti = module.filename;
+    let f = FileManager.local();
+    try { if (f.isFileStoredIniCloud(sti)) f = FileManager.iCloud(); } catch (e) {}
+    f.writeString(sti, ny.replace("__HA_URL__", cfg.url));
+  } catch (e) {} // går det galt, bliver det gamle script bare ved med at køre
 }
 
 // Lav listen af linjer: dag-overskrifter og aftaler.
@@ -138,11 +155,14 @@ function byg(data, fejl, billede) {
   const c = farver(data && data.lys, billede);
   const w = new ListWidget();
   const skyg = t => { if (c.skygge) { t.shadowColor = new Color(c.skygge, 0.75); t.shadowRadius = 2; t.shadowOffset = new Point(0, 0.5); } };
-  const g = new LinearGradient();
-  g.colors = [new Color(c.bg1), new Color(c.bg2)];
-  g.locations = [0, 1];
-  w.backgroundGradient = g;
+  // Kun én af dem: Scriptable tegner farveforløbet oven på billedet, hvis begge er sat.
   if (billede) w.backgroundImage = billede;
+  else {
+    const g = new LinearGradient();
+    g.colors = [new Color(c.bg1), new Color(c.bg2)];
+    g.locations = [0, 1];
+    w.backgroundGradient = g;
+  }
   w.setPadding(14, 16, 10, 16);
   w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
   w.refreshAfterDate = new Date(Date.now() + 15 * 60000);
@@ -263,6 +283,7 @@ async function main() {
       try { data = await hent(cfg); } catch (e) { fejl = e.message === "Token virker ikke" ? e.message : "Ingen forbindelse"; data = fraCache(); }
     } else fejl = "Tryk for at sætte op";
     Script.setWidget(byg(data, fejl, await hentBaggrund(cfg, data)));
+    if (!fejl) await opdaterScript(cfg, data);
     Script.complete();
     return;
   }

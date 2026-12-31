@@ -60,6 +60,8 @@ window.__motiver = ({ F, A }) => {
   const konfetti = (i) => i % 3 === 2 ? `<path d="M-7 0q2.500 -6 5 0t5 0t5 0" fill="none" stroke="${FEST[i % 6]}" stroke-width="2" stroke-linecap="round"/>` : `<rect x="-4" y="-2" width="8" height="4" rx=".8" fill="${FEST[i % 6]}"/>`;
   const kranse = (x, y, k, slags, c1, c2) => `<g transform="translate(${x} ${y}) scale(${k})" fill="none" stroke-linecap="round"><g transform="translate(-200 -200)">${brag[slags](c1, c2)}</g></g>`;
 
+  // Den høje widget (xl) er kortere end telefonens skærm, så alt på himlen rykkes tættere på taget. Z flytter en højde dertil.
+  let Z = (y) => y;
   // Hvor sol, måne og skyer står i hver udgave
   const P = {
     hoej: { sol: [1050, -300], måne: [1070, -300], skyer: [[560, -380, 190], [930, -120, 220], [560, 70, 170], [900, 210, 150]] },
@@ -72,14 +74,14 @@ window.__motiver = ({ F, A }) => {
     const farve = { forår: '#fff3b8', sommer: '#ffe45c', efterår: '#ffd9a0', vinter: '#fff6e0' }[tid], r = { forår: 34, sommer: 42, efterår: 38, vinter: 30 }[tid];
     const sf = skyFarve || (tid === 'efterår' ? '#f3d3c0' : '#ffffff');
     const bag = LANDSKAB[tid].himmel[0];
-    return { top: bag, svg: tegnÅr(tid, navn, motiv), over: (regnmedsol ? sol(p.sol[0], p.sol[1], r, farve) : '') + p.skyer.map(([x, y, w]) => sky(x, y, w, sf, tid === 'vinter' ? 0.75 : 0.9)).join('') + vinger(form) + ekstra };
+    return { top: bag, svg: tegnÅr(tid, navn, motiv), over: (regnmedsol ? sol(p.sol[0], Z(p.sol[1]), r, farve) : '') + p.skyer.map(([x, y, w]) => sky(x, Z(y), w, sf, tid === 'vinter' ? 0.75 : 0.9)).join('') + vinger(form) + ekstra };
   };
 
   const TEMA = {
     vinter: (f) => dag('vinter', f, { ekstra: drys(150, snefnug, -480, 880) }),
     foraar: (f) => dag('forår', f, { ekstra: drys(46, kronblad) }),
     sommer: (f) => dag('sommer', f, { ekstra: flyt(1060, 552, 1, '<path d="M8 46H60L52 57H16Z" fill="#fff"/><path d="M33 4V44H12Q24 28 33 4Z" fill="#fff"/><path d="M36 10V44H55Q50 26 36 10Z" fill="#ff7f66"/>') }),
-    efteraar: (f) => dag('efterår', f, { ekstra: drys(40, (i) => blad(LØV[i % 5])) + flyt(f === 'hoej' ? 700 : 900, f === 'hoej' ? -60 : 250, 1, `<g fill="none" stroke="#3a3040" stroke-width="3" stroke-linecap="round">${[[10, 45], [40, 32], [42, 58], [72, 20], [75, 70], [104, 9], [108, 82]].map(([x, y]) => `<path d="M${x} ${y}q5 -8 11 -1q6 -7 12 0"/>`).join('')}</g>`) }),
+    efteraar: (f) => dag('efterår', f, { ekstra: drys(40, (i) => blad(LØV[i % 5])) + flyt(f === 'hoej' ? 700 : 900, f === 'hoej' ? Z(-60) : 250, 1, `<g fill="none" stroke="#3a3040" stroke-width="3" stroke-linecap="round">${[[10, 45], [40, 32], [42, 58], [72, 20], [75, 70], [104, 9], [108, 82]].map(([x, y]) => `<path d="M${x} ${y}q5 -8 11 -1q6 -7 12 0"/>`).join('')}</g>`) }),
 
     fastelavn: (f) => dag('vinter', f, {
       motiv: { stang: true, lag: [() => '',
@@ -94,22 +96,22 @@ window.__motiver = ({ F, A }) => {
       ekstra: flagTop() + drys(26, kronblad) }),
 
     himmelfart: (f) => {
-      const [x, y] = f === 'hoej' ? [860, -330] : f === 'stor' ? [860, 150] : [860, 60];
+      const [x, y] = f === 'hoej' ? [860, Z(-330)] : f === 'stor' ? [860, 150] : [860, 60];
       let s = `<defs><linearGradient id="stråle" gradientUnits="userSpaceOnUse" x1="${x}" y1="${y}" x2="${x}" y2="${y + (f === 'hoej' ? 1000 : 620)}"><stop offset="0" stop-color="#fff7d0" stop-opacity=".85"/><stop offset="1" stop-color="#fff7d0" stop-opacity="0"/></linearGradient></defs>`;
       const l = 1300;
       for (const a of [-50, -34, -18, -4, 11, 26, 42]) { const r = (d) => ((a + d) * Math.PI) / 180; s += `<path d="M${x} ${y}L${n(x + Math.sin(r(-4)) * l)} ${n(y + Math.cos(r(-4)) * l)}L${n(x + Math.sin(r(4)) * l)} ${n(y + Math.cos(r(4)) * l)}Z" fill="url(#stråle)" opacity=".62"/>`; }
       s += glød(x, y, 230, '#fff3b8', 0.95) + sky(x - 230, y - 50, 250) + sky(x - 10, y - 70, 260) + sky(x - 125, y - 10, 250, '#fff', 0.96);
-      s += f === 'hoej' ? flyt(690, 40, 1, due()) + flyt(1010, 150, 0.8, due(-1)) + flyt(790, 210, 0.6, due()) : f === 'stor' ? flyt(640, 330, 0.9, due()) + flyt(1090, 350, 0.7, due(-1)) : flyt(560, 260, 1, due()) + flyt(1240, 300, 0.8, due(-1)) + flyt(420, 380, 0.6, due());
+      s += f === 'hoej' ? flyt(690, Z(40), 1, due()) + flyt(1010, Z(150), 0.8, due(-1)) + flyt(790, Z(210), 0.6, due()) : f === 'stor' ? flyt(640, 330, 0.9, due()) + flyt(1090, 350, 0.7, due(-1)) : flyt(560, 260, 1, due()) + flyt(1240, 300, 0.8, due(-1)) + flyt(420, 380, 0.6, due());
       const d = dag('forår', f, { regnmedsol: false, motiv: { stang: false, lag: MOTIV.forår }, ekstra: '' });
       return { ...d, over: s + vinger(f) + flagTop() };
     },
 
     pinse: (f) => {
-      const [x, y, r] = f === 'hoej' ? [800, -190, 66] : f === 'stor' ? [1060, 250, 54] : [1190, 170, 60];
+      const [x, y, r] = f === 'hoej' ? [800, Z(-190), 66] : f === 'stor' ? [1060, 250, 54] : [1190, 170, 60];
       let s = glød(x, y, r * 4.6, '#fff0a0', 0.85);
       for (let i = 0; i < 20; i++) s += `<path d="M${n(-r * 0.15)} ${-r * 1.1}L0 ${n(-r * (i % 2 ? 1.65 : 2.05))}L${n(r * 0.15)} ${-r * 1.1}Z" fill="${i % 2 ? '#ffb52e' : '#ffd64a'}" transform="translate(${x} ${y}) rotate(${i * 18 + 6})"/>`;
       s += cirk(x, y, r, '#ffdf4f') + cirk(x - r * 0.12, y - r * 0.12, r * 0.8, '#ffe979') + cirk(x - r * 0.3, y - r * 0.12, r * 0.085, '#8a5510') + cirk(x + r * 0.3, y - r * 0.12, r * 0.085, '#8a5510') + `<path d="M${x - r * 0.38} ${y + r * 0.17}Q${x} ${y + r * 0.62} ${x + r * 0.38} ${y + r * 0.17}" fill="none" stroke="#8a5510" stroke-width="${n(r * 0.08)}" stroke-linecap="round"/>` + cirk(x - r * 0.52, y + r * 0.14, r * 0.13, '#ff9a5a', 0.55) + cirk(x + r * 0.52, y + r * 0.14, r * 0.13, '#ff9a5a', 0.55);
-      s += f === 'hoej' ? sky(560, -420, 180) + sky(960, 20, 190) + sky(570, 120, 160) + flyt(660, 40, 0.9, due()) + flyt(1070, -330, 0.75, due(-1)) : f === 'stor' ? sky(500, 160, 190) + sky(720, 260, 150) + flyt(640, 330, 0.8, due()) : sky(140, 80, 240) + sky(640, 70, 230) + sky(1400, 260, 170) + flyt(520, 270, 0.95, due()) + flyt(940, 300, 0.7, due());
+      s += f === 'hoej' ? sky(560, Z(-420), 180) + sky(960, Z(20), 190) + sky(570, Z(120), 160) + flyt(660, Z(40), 0.9, due()) + flyt(1070, Z(-330), 0.75, due(-1)) : f === 'stor' ? sky(500, 160, 190) + sky(720, 260, 150) + flyt(640, 330, 0.8, due()) : sky(140, 80, 240) + sky(640, 70, 230) + sky(1400, 260, 170) + flyt(520, 270, 0.95, due()) + flyt(940, 300, 0.7, due());
       const bøg = ['#4f9a34', '#84c944', '#c4ee7c'];
       const d = dag('forår', f, { regnmedsol: false, motiv: { stang: false, lag: [() => '',
         () => løvtræ(640, 752, 290, bøg) + flyt(1092, 756, 1.35, får()) + flyt(1142, 764, 0.8, får()) + flyt(1050, 768, 0.72, får(true)),
@@ -131,20 +133,20 @@ window.__motiver = ({ F, A }) => {
       const flamme = (b, h, c) => `<path d="M${x - b} ${y}Q${n(x - b * 1.15)} ${n(y - h * 0.4)} ${n(x - b * 0.55)} ${n(y - h * 0.62)}Q${n(x - b * 0.5)} ${n(y - h * 0.4)} ${n(x - b * 0.3)} ${n(y - h * 0.46)}Q${n(x - b * 0.35)} ${n(y - h * 0.8)} ${n(x + b * 0.05)} ${y - h}Q${n(x)} ${n(y - h * 0.72)} ${n(x + b * 0.32)} ${n(y - h * 0.52)}Q${n(x + b * 0.45)} ${n(y - h * 0.62)} ${n(x + b * 0.5)} ${n(y - h * 0.74)}Q${n(x + b * 1.15)} ${n(y - h * 0.4)} ${x + b} ${y}Z" fill="${c}"/>`;
       ild += flamme(84, 214, '#e8431c') + flamme(66, 168, '#ff7d1f') + flamme(46, 118, '#ffb32b') + flamme(25, 66, '#fff0a6');
       // heksen er på vej til Bloksbjerg
-      const [hx, hy, hk] = f === 'hoej' ? [900, -120, 1.5] : f === 'stor' ? [880, 260, 1.15] : [420, 230, 1.5];
+      const [hx, hy, hk] = f === 'hoej' ? [900, Z(-120), 1.5] : f === 'stor' ? [880, 260, 1.15] : [420, 230, 1.5];
       ild += flyt(hx, hy, hk, heks());
       for (let i = 0; i < (f === 'hoej' ? 80 : 44); i++) { const t = rnd(); ild += cirk(x + rnd(-1, 1) * (30 + t * 150), y - 160 - t * (f === 'hoej' ? 900 : 420), rnd(1, 3.2) * (1.1 - t * 0.6), t < 0.4 ? '#ffd76a' : '#ff9a3c', n(0.95 - t * 0.6)); }
       ild += [[508, 800, 74], [472, 812, 70], [782, 814, 72], [816, 824, 56], [1000, 806, 70], [1034, 812, 60]].map(([a, b, h]) => flyt(a, b, 1, person(h))).join('');
-      return { ...d, over: vinger(f) + nat(0.86, 0.66, 0.5) + stjerner(90, -480, 440) + måne(...P[f].måne) + tændteRuder() + ild };
+      return { ...d, over: vinger(f) + nat(0.86, 0.66, 0.5) + stjerner(90, -480, 440) + måne(P[f].måne[0], Z(P[f].måne[1])) + tændteRuder() + ild };
     },
 
     halloween: (f) => {
       const d = dag('efterår', f, { regnmedsol: false, motiv: { stang: true, lag: [() => '', () => løvtræ(640, 752, 285, ['#7a3a18', '#a35a22', '#c98838'], null), () => ''] } });
-      const M = f === 'hoej' ? [840, -170, 92] : f === 'stor' ? [1040, 270, 66] : [1190, 180, 76];
+      const M = f === 'hoej' ? [840, Z(-170), 92] : f === 'stor' ? [1040, 270, 66] : [1190, 180, 76];
       let s = måne(...M);
       const bats = f === 'hoej' ? [[760, -160, 1.3], [900, -240, 0.9], [980, -60, 1.1], [620, 40, 1], [1060, 130, 0.8], [700, 250, 0.75], [610, -340, 0.9]] : f === 'stor' ? [[1010, 250, 1.1], [860, 180, 0.8], [640, 220, 1], [560, 330, 0.7]] : [[1150, 160, 1.2], [1290, 260, 0.9], [980, 120, 1], [560, 220, 1.2], [320, 160, 0.9], [420, 330, 0.7]];
       const g = (x, y, k) => glød(x, y - 14 * k, 62 * k, '#ff9a2e', 0.75) + flyt(x, y, k, lygtegræskar());
-      s = vinger(f) + nat(0.84, 0.66, 0.5) + stjerner(90, -480, 420) + s + bats.map(([x, y, k], i) => flyt(x, y, k, flagermus(), (i % 2 ? 1 : -1) * 9)).join('') + tændteRuder();
+      s = vinger(f) + nat(0.84, 0.66, 0.5) + stjerner(90, -480, 420) + s + bats.map(([x, y, k], i) => flyt(x, Z(y), k, flagermus(), (i % 2 ? 1 : -1) * 9)).join('') + tændteRuder();
       s += flyt(1088, 752, 1.25, spøgelse()) + flyt(1140, 760, 0.85, spøgelse()) + flyt(584, 742, 0.95, spøgelse());
       s += g(806, 742, 0.8) + g(900, 744, 0.85) + g(690, 872, 1.5) + g(750, 878, 1.05) + g(925, 874, 1.6) + g(990, 880, 1.1) + g(1046, 872, 0.9);
       return { ...d, over: s };
@@ -158,8 +160,8 @@ window.__motiver = ({ F, A }) => {
     jul: (f) => { // på den høje udgave flyttes månen op, så kanen flyver forbi den
       const svg = F.tegnJul();
       let s = stjerner(110, -490, 40) + lys.map(([x, y, r, c]) => cirk(x, y, r * 2.6, c, 0.2) + cirk(x, y, r * 0.42, '#fff', 0.85)).join('');
-      const k = f === 'hoej' ? [800, -230, 1.35] : f === 'stor' ? [836, 204, 0.85] : [815, 215, 1.1];
-      if (f === 'hoej') s += måne(930, -250, 64);
+      const k = f === 'hoej' ? [800, Z(-230), 1.35] : f === 'stor' ? [836, 204, 0.85] : [815, 215, 1.1];
+      if (f === 'hoej') s += måne(930, Z(-250), 64);
       s += glød(k[0] - 25 * k[2], k[1] - 12 * k[2], 130 * k[2], '#7f96e6', 0.5) + flyt(...k, kane());
       return { top: '#080d26', svg: f === 'hoej' ? svg.replace(/<circle cx="925" cy="150" r="200".*?opacity="\.5"\/><circle[^>]*\/>/, '') : svg, over: s + drys(130, snefnug, -480, 880) };
     },
@@ -170,20 +172,21 @@ window.__motiver = ({ F, A }) => {
       const b = f === 'hoej' ? [[715, -290, 0.95, 'krysantemum', GULD, HVID], [1030, -170, 0.75, 'ring', TYRKIS, HVID], [660, 30, 0.72, 'krysantemum', PINK, GULD], [985, 130, 0.85, 'guldregn', GULD, HVID], [700, 300, 0.5, 'ring', GULD, PINK], [1090, 350, 0.4, 'krysantemum', LILLA, TYRKIS]]
         : f === 'stor' ? [[640, 270, 0.72, 'krysantemum', GULD, HVID], [900, 230, 0.6, 'ring', TYRKIS, HVID], [1120, 320, 0.62, 'krysantemum', PINK, GULD], [800, 420, 0.4, 'guldregn', GULD, HVID]]
           : [[330, 230, 0.95, 'krysantemum', GULD, HVID], [640, 190, 0.7, 'krysantemum', PINK, GULD], [900, 280, 0.72, 'guldregn', GULD, HVID], [1180, 180, 0.75, 'ring', TYRKIS, HVID], [1430, 280, 0.75, 'krysantemum', LILLA, TYRKIS], [100, 330, 0.5, 'ring', GULD, PINK]];
-      return { top: '#05051a', svg, over: stjerner(90, -490, 40) + b.map(([x, y, k, ...r]) => glød(x, y, 250 * k, r[1], 0.32) + kranse(x, y, k, ...r)).join('') + lys.filter(([, y]) => y > 420).map(([x, y, r, c]) => cirk(x, y, r * 2.6, c, 0.2) + cirk(x, y, r * 0.42, '#fff', 0.85)).join('') };
+      return { top: '#05051a', svg, over: stjerner(90, -490, 40) + b.map(([x, y, k, ...r]) => glød(x, Z(y), 250 * k, r[1], 0.32) + kranse(x, Z(y), k, ...r)).join('') + lys.filter(([, y]) => y > 420).map(([x, y, r, c]) => cirk(x, y, r * 2.6, c, 0.2) + cirk(x, y, r * 0.42, '#fff', 0.85)).join('') };
     },
   };
   for (const [navn, tid] of [['foedselsdag-vinter', 'vinter'], ['foedselsdag-foraar', 'forår'], ['foedselsdag-sommer', 'sommer'], ['foedselsdag-efteraar', 'efterår']]) TEMA[navn] = (f) => {
     const b = f === 'hoej' ? [[600, -360, 1.7, 0], [720, -250, 1.5, 2], [1090, -390, 1.6, 3], [980, -120, 1.8, 4], [630, -40, 1.5, 5], [1100, 90, 1.4, 0], [760, 170, 1.3, 3], [590, 260, 1.3, 2]] : f === 'stor' ? [[530, 180, 1.3, 0], [640, 260, 1.2, 2], [1150, 200, 1.4, 3], [860, 200, 1.3, 4], [1190, 400, 1.1, 5]] : [[180, 180, 1.7, 0], [340, 320, 1.4, 2], [520, 160, 1.5, 3], [1250, 200, 1.7, 4], [1400, 340, 1.4, 5], [1530, 170, 1.5, 0]];
-    return dag(tid, f, { navn: 'X', motiv: null, ekstra: flagTop() + b.map(([x, y, k, i]) => flyt(x, y, k, ballon(FEST[i]))).join('') + drys(90, konfetti, -480, 620) + (tid === 'vinter' ? drys(60, snefnug, -480, 800) : '') + [0, 1, 2, 3, 4].map((i) => ell(628.2 + i * 12, 594, 3, 5.5, '#ffb52e') + ell(628.2 + i * 12, 595.5, 1.5, 3, '#fff6c8')).join('') });
+    return dag(tid, f, { navn: 'X', motiv: null, ekstra: flagTop() + b.map(([x, y, k, i]) => flyt(x, Z(y), k, ballon(FEST[i]))).join('') + drys(90, konfetti, -480, 620) + (tid === 'vinter' ? drys(60, snefnug, -480, 800) : '') + [0, 1, 2, 3, 4].map((i) => ell(628.2 + i * 12, 594, 3, 5.5, '#ffb52e') + ell(628.2 + i * 12, 595.5, 1.5, 3, '#fff6c8')).join('') });
   };
 
-  const FORM = { hoej: [540, -490, 640, 1390], stor: [470, 104, 760, 796], bred: [0, 0, 1600, 900] };
+  const FORM = { hoej: [540, -490, 640, 1390], xl: [540, -134, 640, 1034], stor: [470, 104, 760, 796], bred: [0, 0, 1600, 900] };
   return {
     temaer: Object.keys(TEMA),
     tegn: (tema, form) => {
       F.startfrø(31);
-      const { top, svg, over } = TEMA[tema](form), [x, y, w, h] = FORM[form];
+      Z = form === 'xl' ? (y) => (y < 380 ? n(380 - (380 - y) * 0.591) : y) : (y) => y;
+      const { top, svg, over } = TEMA[tema](form === 'xl' ? 'hoej' : form), [x, y, w, h] = FORM[form];
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="xMidYMax slice" width="100%" height="100%"><rect x="-50" y="-600" width="1700" height="610" fill="${top}"/>${svg.replace('<svg ', `<svg x="0" y="0" width="${W}" height="${H}" `)}${over}</svg>`;
     },
   };
